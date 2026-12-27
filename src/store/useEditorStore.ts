@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   createDefaultAdjustments,
+  createDefaultBeauty,
   createDefaultHsl,
   DEFAULT_TRANSFORM,
   FILTER_PRESETS,
@@ -11,6 +12,7 @@ import { InpaintStroke } from '../utils/aiTools';
 import { SavedDraft, saveCustomLuts, saveCustomPresets } from '../utils/storage';
 import {
   Adjustments,
+  BeautySettings,
   BrushSettings,
   BrushStroke,
   CropRect,
@@ -78,6 +80,7 @@ function cloneAdjustments(a: Adjustments): Adjustments {
     ...createDefaultAdjustments(),
     ...a,
     hsl,
+    beauty: { ...createDefaultBeauty(), ...(a.beauty ?? {}) },
     curves: {
       rgb: (a.curves?.rgb ?? baseCurves.rgb).map((p) => ({ ...p })),
       r: (a.curves?.r ?? baseCurves.r).map((p) => ({ ...p })),
@@ -209,6 +212,8 @@ interface EditorStore {
   saveCurrentAsPreset: (name: string) => FilterPreset;
   setHslChannel: (color: HslColorKey, patch: Partial<HslChannel>) => void;
   resetHsl: () => void;
+  setBeauty: (patch: Partial<BeautySettings>, pushHistory?: boolean) => void;
+  resetBeauty: () => void;
   setCurvePoints: (channel: CurveChannel, points: CurvePoint[]) => void;
   resetCurve: (channel?: CurveChannel) => void;
   commitHistory: () => void;
@@ -444,6 +449,26 @@ export const useEditorStore = create<EditorStore>((set, get) => {
           hsl: createDefaultHsl(),
         },
         activePresetId: 'custom',
+      })),
+
+    setBeauty: (patch, shouldPushHistory = false) =>
+      set((s) => ({
+        past: shouldPushHistory ? pushHistory() : s.past,
+        future: shouldPushHistory ? [] : s.future,
+        adjustments: {
+          ...s.adjustments,
+          beauty: { ...s.adjustments.beauty, ...patch },
+        },
+      })),
+
+    resetBeauty: () =>
+      set((s) => ({
+        past: pushHistory(),
+        future: [],
+        adjustments: {
+          ...s.adjustments,
+          beauty: createDefaultBeauty(),
+        },
       })),
 
     setCurvePoints: (channel, points) =>

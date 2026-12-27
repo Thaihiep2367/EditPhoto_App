@@ -1,5 +1,6 @@
 import {
   Adjustments,
+  BeautySettings,
   BlendMode,
   FilterPreset,
   HslColorKey,
@@ -8,6 +9,60 @@ import {
   TransformState,
 } from '../types/editor';
 import { createDefaultCurves } from '../utils/curveLut';
+
+export function createDefaultBeauty(): BeautySettings {
+  return {
+    skinSmooth: 0,
+    skinBrighten: 0,
+    skinRosy: 0,
+    eyeWhiten: 0,
+    blemishSoft: 0,
+  };
+}
+
+export const BEAUTY_AUTO_PRESETS: {
+  id: string;
+  name: string;
+  description: string;
+  values: BeautySettings;
+}[] = [
+  {
+    id: 'natural',
+    name: 'Auto Tự nhiên',
+    description: 'Mịn da nhẹ, giữ nguyên nét thật',
+    values: {
+      skinSmooth: 40,
+      skinBrighten: 22,
+      skinRosy: 16,
+      eyeWhiten: 18,
+      blemishSoft: 18,
+    },
+  },
+  {
+    id: 'studio',
+    name: 'Auto Rạng rỡ',
+    description: 'Da mịn sáng đều kiểu ảnh Studio',
+    values: {
+      skinSmooth: 62,
+      skinBrighten: 36,
+      skinRosy: 24,
+      eyeWhiten: 28,
+      blemishSoft: 30,
+    },
+  },
+  {
+    id: 'korean',
+    name: 'Auto Trắng hồng',
+    description: 'Sáng mịn, ửng hồng phong cách Hàn Quốc',
+    values: {
+      skinSmooth: 55,
+      skinBrighten: 48,
+      skinRosy: 34,
+      eyeWhiten: 24,
+      blemishSoft: 24,
+    },
+  },
+];
 
 export function createDefaultHsl(): HslSettings {
   return {
@@ -59,6 +114,7 @@ export const DEFAULT_ADJUSTMENTS: Adjustments = {
   highlightStrength: 0,
   hsl: createDefaultHsl(),
   curves: createDefaultCurves(),
+  beauty: createDefaultBeauty(),
 };
 
 export function createDefaultAdjustments(): Adjustments {
@@ -66,6 +122,7 @@ export function createDefaultAdjustments(): Adjustments {
     ...DEFAULT_ADJUSTMENTS,
     hsl: createDefaultHsl(),
     curves: createDefaultCurves(),
+    beauty: createDefaultBeauty(),
   };
 }
 

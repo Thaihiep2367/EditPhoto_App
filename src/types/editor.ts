@@ -1,6 +1,7 @@
 export type ToolId =
   | 'adjust'
   | 'filters'
+  | 'beauty'
   | 'crop'
   | 'brush'
   | 'shapes'
@@ -45,6 +46,14 @@ export type CurveChannel = 'rgb' | 'r' | 'g' | 'b';
 
 export type ToneCurves = Record<CurveChannel, CurvePoint[]>;
 
+export interface BeautySettings {
+  skinSmooth: number;   // 0 .. 100 (mịn da bảo vệ biên cạnh)
+  skinBrighten: number; // 0 .. 100 (sáng đều màu da)
+  skinRosy: number;     // 0 .. 100 (hồng hào tự nhiên)
+  eyeWhiten: number;    // 0 .. 100 (sáng mắt & trắng răng)
+  blemishSoft: number;  // 0 .. 100 (giảm quầng thâm / rãnh tối trên da)
+}
+
 export interface Adjustments {
   brightness: number;   // -100 .. 100
   contrast: number;     // -100 .. 100
@@ -71,6 +80,7 @@ export interface Adjustments {
   highlightStrength: number; // 0 .. 100
   hsl: HslSettings;
   curves: ToneCurves;
+  beauty: BeautySettings;
   lutUrl?: string;      // URL hoặc DataURL của 3D LUT PNG strip
   lutSize?: number;     // 17 hoặc 33
   lutIntensity?: number; // 0 .. 100

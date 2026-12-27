@@ -56,4 +56,17 @@ describe('useEditorStore', () => {
     expect(useEditorStore.getState().adjustments.temperature).toBe(28);
     expect(useEditorStore.getState().adjustments.hsl.orange.luminance).toBe(14);
   });
+
+  it('cập nhật và đặt lại thông số Làm đẹp (Auto Beauty) kèm Undo', () => {
+    useEditorStore.getState().setBeauty({ skinSmooth: 55, skinBrighten: 30 }, true);
+    expect(useEditorStore.getState().adjustments.beauty.skinSmooth).toBe(55);
+    expect(useEditorStore.getState().adjustments.beauty.skinBrighten).toBe(30);
+
+    useEditorStore.getState().undo();
+    expect(useEditorStore.getState().adjustments.beauty.skinSmooth).toBe(0);
+
+    useEditorStore.getState().redo();
+    useEditorStore.getState().resetBeauty();
+    expect(useEditorStore.getState().adjustments.beauty.skinSmooth).toBe(0);
+  });
 });

@@ -62,6 +62,12 @@ uniform float u_hslHue[8];
 uniform float u_hslSat[8];
 uniform float u_hslLum[8];
 
+uniform float u_skinSmooth;
+uniform float u_skinBrighten;
+uniform float u_skinRosy;
+uniform float u_eyeWhiten;
+uniform float u_blemishSoft;
+
 varying vec2 v_texCoord;
 
 vec3 rgb2hsl(vec3 c) {
@@ -133,9 +139,93 @@ vec3 sampleLut3D(vec3 color, float size) {
   return mix(c0, c1, bFrac);
 }
 
+// Nhận diện vùng da người mượt bằng không gian màu YCbCr
+float computeSkinMask(vec3 rgb) {
+  float cb = 128.0 - 37.797 * rgb.r - 74.203 * rgb.g + 112.0 * rgb.b;
+  float cr = 128.0 + 112.0 * rgb.r - 93.786 * rgb.g - 18.214 * rgb.b;
+  float cbMask = smoothstep(70.0, 86.0, cb) * (1.0 - smoothstep(122.0, 136.0, cb));
+  float crMask = smoothstep(128.0, 138.0, cr) * (1.0 - smoothstep(168.0, 182.0, cr));
+  float rgCheck = smoothstep(-0.02, 0.06, rgb.r - rgb.g);
+  return clamp(cbMask * crMask * rgCheck, 0.0, 1.0);
+}
+
+vec3 bilateralSkinSmooth(vec2 uv, vec3 center, vec2 texel, float strength) {
+  vec2 offsets[8];
+  offsets[0] = vec2( 2.0,  0.0);
+  offsets[1] = vec2(-2.0,  0.0);
+  offsets[2] = vec2( 0.0,  2.0);
+  offsets[3] = vec2( 0.0, -2.0);
+  offsets[4] = vec2( 3.5,  3.5);
+  offsets[5] = vec2(-3.5,  3.5);
+  offsets[6] = vec2( 3.5, -3.5);
+  offsets[7] = vec2(-3.5, -3.5);
+
+  float sigma = 0.012 + strength * 0.018;
+  vec3 sum = center;
+  float wSum = 1.0;
+
+  for (int i = 0; i < 8; i++) {
+    vec3 s = texture2D(u_image, uv + offsets[i] * texel).rgb;
+    vec3 diff = s - center;
+    float colorDist = dot(diff, diff);
+    float w = exp(-colorDist / sigma);
+    sum += s * w;
+    wSum += w;
+  }
+
+  return sum / wSum;
+}
+
 void main() {
   vec4 tex = texture2D(u_image, v_texCoord);
   vec3 c = tex.rgb;
+
+  // 0. Làm đẹp chân dung (chạy đầu tiên trên ảnh gốc để nhận diện vùng da chính xác nhất)
+  float hasBeauty = u_skinSmooth + u_skinBrighten + u_skinRosy + u_eyeWhiten + u_blemishSoft;
+  if (hasBeauty > 0.001) {
+    float skin = computeSkinMask(c);
+
+    // Mịn da bảo vệ biên cạnh (giữ nguyên mắt, lông mày, môi)
+    if (u_skinSmooth > 0.001 && skin > 0.01) {
+      vec3 smoothed = bilateralSkinSmooth(v_texCoord, c, u_texelSize, u_skinSmooth);
+      c = mix(c, smoothed, skin * u_skinSmooth * 0.88);
+    }
+
+    // Giảm quầng thâm / vùng tối cục bộ trên da
+    if (u_blemishSoft > 0.001 && skin > 0.01) {
+      float lumS = dot(c, vec3(0.299, 0.587, 0.114));
+      float darkSkin = (1.0 - smoothstep(0.18, 0.62, lumS)) * skin;
+      c += vec3(0.14, 0.12, 0.11) * u_blemishSoft * darkSkin;
+    }
+
+    // Sáng đều màu da (nâng sáng nhẹ chỉ trên vùng da)
+    if (u_skinBrighten > 0.001 && skin > 0.01) {
+      vec3 lifted = pow(clamp(c, 0.001, 1.0), vec3(1.0 - u_skinBrighten * 0.28));
+      c = mix(c, lifted, skin * 0.85);
+    }
+
+    // Hồng hào tự nhiên cho làn da
+    if (u_skinRosy > 0.001 && skin > 0.01) {
+      vec3 rosy = vec3(
+        c.r + u_skinRosy * 0.065,
+        c.g - u_skinRosy * 0.012,
+        c.b + u_skinRosy * 0.025
+      );
+      c = mix(c, clamp(rosy, 0.0, 1.0), skin * 0.85);
+    }
+
+    // Sáng mắt & Trắng răng (tăng độ trong vùng sáng ít bão hòa + sắc nét chi tiết không phải da mịn)
+    if (u_eyeWhiten > 0.001) {
+      float maxC = max(c.r, max(c.g, c.b));
+      float minC = min(c.r, min(c.g, c.b));
+      float satLow = 1.0 - smoothstep(0.12, 0.36, maxC - minC);
+      float brightArea = smoothstep(0.45, 0.88, maxC);
+      float whitenMask = satLow * brightArea * (1.0 - skin * 0.6);
+      c = mix(c, vec3(min(1.0, maxC + u_eyeWhiten * 0.1)), whitenMask * u_eyeWhiten * 0.55);
+    }
+
+    c = clamp(c, 0.0, 1.0);
+  }
 
   // 1. Clarity (tăng tương phản cục bộ nhẹ 5-tap)
   if (abs(u_clarity) > 0.001) {
@@ -458,6 +548,11 @@ function getWebGLRenderer(): WebGLRendererState | null {
       'u_hslHue',
       'u_hslSat',
       'u_hslLum',
+      'u_skinSmooth',
+      'u_skinBrighten',
+      'u_skinRosy',
+      'u_eyeWhiten',
+      'u_blemishSoft',
     ];
 
     const uniforms: Record<string, WebGLUniformLocation | null> = {};
@@ -584,6 +679,13 @@ export function renderImageWithWebGL(
   gl.uniform1fv(uniforms.u_hslHue, hslHue);
   gl.uniform1fv(uniforms.u_hslSat, hslSat);
   gl.uniform1fv(uniforms.u_hslLum, hslLum);
+
+  const b = adj.beauty;
+  gl.uniform1f(uniforms.u_skinSmooth, (b?.skinSmooth ?? 0) / 100);
+  gl.uniform1f(uniforms.u_skinBrighten, (b?.skinBrighten ?? 0) / 100);
+  gl.uniform1f(uniforms.u_skinRosy, (b?.skinRosy ?? 0) / 100);
+  gl.uniform1f(uniforms.u_eyeWhiten, (b?.eyeWhiten ?? 0) / 100);
+  gl.uniform1f(uniforms.u_blemishSoft, (b?.blemishSoft ?? 0) / 100);
 
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   return canvas;

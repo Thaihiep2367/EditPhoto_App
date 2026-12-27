@@ -6,6 +6,7 @@ import {
   Paintbrush,
   Shapes,
   SlidersHorizontal,
+  Smile,
   Sparkles,
   Type,
   Wand2,
@@ -31,8 +32,14 @@ const TOOLS: ToolItem[] = [
   {
     id: 'filters',
     label: 'Bộ lọc',
-    hint: 'Áp dụng màu có sẵn chỉ với 1 chạm',
+    hint: 'LUT 3D (.cube) và bộ lọc Lightroom (.xmp)',
     icon: Sparkles,
+  },
+  {
+    id: 'beauty',
+    label: 'Làm đẹp',
+    hint: 'Auto làm đẹp 1 chạm: mịn da, sáng da, hồng hào, giảm quầng thâm',
+    icon: Smile,
   },
   {
     id: 'crop',
