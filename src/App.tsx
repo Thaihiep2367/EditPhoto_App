@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BatchExportModal } from './components/BatchExportModal';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
 import { ExportModal } from './components/ExportModal';
 import { LeftToolbar } from './components/LeftToolbar';
@@ -210,6 +211,7 @@ export function App() {
       )}
 
       <ExportModal sourceImage={sourceImage} />
+      <BatchExportModal />
     </div>
   );
 }

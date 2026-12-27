@@ -658,11 +658,13 @@ export const BLEND_MODE_OPTIONS: { value: BlendMode; label: string }[] = [
 
 export const CROP_RATIOS: { id: string; label: string; ratio: number | null }[] = [
   { id: 'free', label: 'Tự do', ratio: null },
-  { id: '1:1', label: '1:1 Vuông', ratio: 1 },
+  { id: '1:1', label: '1:1 Instagram', ratio: 1 },
+  { id: '4:5', label: '4:5 Dọc IG', ratio: 4 / 5 },
+  { id: '9:16', label: '9:16 TikTok', ratio: 9 / 16 },
+  { id: '16:9', label: '16:9 YouTube', ratio: 16 / 9 },
+  { id: 'fb-cover', label: 'Bìa Facebook', ratio: 820 / 312 },
+  { id: '3:2', label: '3:2 Ảnh in', ratio: 3 / 2 },
   { id: '4:3', label: '4:3 Chuẩn', ratio: 4 / 3 },
-  { id: '3:2', label: '3:2 Ảnh', ratio: 3 / 2 },
-  { id: '16:9', label: '16:9 Ngang', ratio: 16 / 9 },
-  { id: '9:16', label: '9:16 Dọc', ratio: 9 / 16 },
 ];
 
 export const COLOR_SWATCHES = [

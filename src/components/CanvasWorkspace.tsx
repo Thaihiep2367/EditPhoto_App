@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, Minus, Plus } from 'lucide-react';
+import { MoveHorizontal, Maximize2, Minus, Plus } from 'lucide-react';
 import { useEditorStore } from '../store/useEditorStore';
 import { BrushStroke, CropRect, MaskStroke, Point } from '../types/editor';
 import { InpaintStroke } from '../utils/aiTools';
@@ -14,6 +14,8 @@ type CropHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se';
 
 export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const originalCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [draggingSplit, setDraggingSplit] = useState(false);
 
   const {
     activeTool,
@@ -28,7 +30,9 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage })
     inpaintStrokes,
     zoom,
     isComparing,
+    compareSplit,
     setZoom,
+    setCompareSplit,
     setCrop,
     addStroke,
     addMaskStroke,
@@ -108,13 +112,26 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage })
         sourceImage,
         { adjustments, transform, layers: layersToRender },
         {
-          showOriginal: isComparing,
+          showOriginal: false,
           ignoreCrop: activeTool === 'crop',
           maxDimension,
           onOverlayLoaded: () => setOverlayTick((t) => t + 1),
           inpaintStrokes: inpaintList,
         }
       );
+
+      if (isComparing && originalCanvasRef.current) {
+        renderComposition(
+          originalCanvasRef.current,
+          sourceImage,
+          { adjustments, transform, layers: layersToRender },
+          {
+            showOriginal: true,
+            ignoreCrop: activeTool === 'crop',
+            maxDimension,
+          }
+        );
+      }
       setCanvasCssSize({ width: canvas.width, height: canvas.height });
     };
 
@@ -140,6 +157,26 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage })
     activeLayer,
     overlayTick,
   ]);
+
+  // Kéo thanh chia so sánh Trước/Sau
+  useEffect(() => {
+    if (!draggingSplit) return;
+    const onMove = (e: PointerEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0) return;
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      setCompareSplit(pct);
+    };
+    const onUp = () => setDraggingSplit(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [draggingSplit, setCompareSplit]);
 
   // Xử lý kéo khung cắt bằng chuột
   useEffect(() => {
@@ -407,8 +444,8 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage })
       className="relative flex-1 min-h-0 bg-[#0e1015] overflow-auto flex items-center justify-center p-3 md:p-6 select-none"
     >
       {isComparing && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 rounded-full bg-amber-500 text-slate-950 text-xs font-bold shadow-lg whitespace-nowrap">
-          Đang xem ảnh gốc
+        <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-amber-500/95 text-slate-950 text-[11px] font-bold shadow-lg whitespace-nowrap pointer-events-none">
+          Kéo thanh chia giữa để so sánh Ảnh gốc / Đã chỉnh
         </div>
       )}
 
@@ -434,6 +471,40 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage })
           onPointerCancel={handlePointerUp}
           className={`block max-w-[calc(100vw-24px)] max-h-[calc(100dvh-210px)] md:max-w-[calc(100vw-440px)] md:max-h-[calc(100vh-140px)] w-auto h-auto touch-none ${cursorClass}`}
         />
+
+        {/* Lớp phủ So sánh Trước / Sau (Split Slider) */}
+        {isComparing && (
+          <div className="absolute inset-0 overflow-hidden select-none">
+            <canvas
+              ref={originalCanvasRef}
+              style={{
+                clipPath: `inset(0 ${100 - compareSplit}% 0 0)`,
+              }}
+              className="absolute inset-0 w-full h-full pointer-events-none"
+            />
+            <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/65 text-[10px] font-semibold text-white pointer-events-none">
+              Ảnh gốc
+            </span>
+            <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-indigo-600/85 text-[10px] font-semibold text-white pointer-events-none">
+              Đã chỉnh
+            </span>
+
+            {/* Đường chia & tay cầm kéo */}
+            <div
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setDraggingSplit(true);
+              }}
+              style={{ left: `${compareSplit}%` }}
+              className="absolute top-0 bottom-0 -translate-x-1/2 w-8 flex items-center justify-center cursor-ew-resize touch-none z-20"
+            >
+              <div className="w-0.5 h-full bg-white shadow-[0_0_8px_rgba(0,0,0,0.8)]" />
+              <div className="absolute w-8 h-8 rounded-full bg-white text-slate-900 shadow-lg border-2 border-indigo-500 flex items-center justify-center">
+                <MoveHorizontal className="w-4 h-4" />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Lớp phủ khung cắt tương tác trực tiếp */}
         {activeTool === 'crop' && canvasCssSize.width > 0 && (

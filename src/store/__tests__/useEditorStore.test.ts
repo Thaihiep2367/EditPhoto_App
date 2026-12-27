@@ -41,4 +41,19 @@ describe('useEditorStore', () => {
     useEditorStore.getState().deleteLayer(id);
     expect(useEditorStore.getState().layers.length).toBe(2);
   });
+
+  it('sao chép và dán thông số chỉnh màu giữa các ảnh', () => {
+    useEditorStore.getState().setAdjustment('temperature', 28);
+    useEditorStore.getState().setHslChannel('orange', { luminance: 14 });
+    useEditorStore.getState().copyAdjustments();
+
+    // Mở ảnh mới -> thông số về 0
+    useEditorStore.getState().loadImage('data:image/png;base64,BBB', 'test2.png', 800, 600);
+    expect(useEditorStore.getState().adjustments.temperature).toBe(0);
+
+    // Dán thông số đã chép
+    useEditorStore.getState().pasteAdjustments();
+    expect(useEditorStore.getState().adjustments.temperature).toBe(28);
+    expect(useEditorStore.getState().adjustments.hsl.orange.luminance).toBe(14);
+  });
 });

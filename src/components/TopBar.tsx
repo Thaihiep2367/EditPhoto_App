@@ -1,8 +1,9 @@
 import React, { useRef } from 'react';
 import {
+  Columns2,
   Download,
-  Eye,
   FolderOpen,
+  Images,
   Redo2,
   RotateCcw,
   Sparkles,
@@ -26,6 +27,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onFileSelected }) => {
     isComparing,
     setIsComparing,
     setShowExportModal,
+    setShowBatchModal,
     undo,
     redo,
     resetAll,
@@ -90,23 +92,16 @@ export const TopBar: React.FC<TopBarProps> = ({ onFileSelected }) => {
           <div className="w-px h-4 md:h-5 bg-white/10 mx-0.5 md:mx-1" />
 
           <button
-            onMouseDown={() => setIsComparing(true)}
-            onMouseUp={() => setIsComparing(false)}
-            onMouseLeave={() => setIsComparing(false)}
-            onTouchStart={(e) => {
-              e.preventDefault();
-              setIsComparing(true);
-            }}
-            onTouchEnd={() => setIsComparing(false)}
-            title="Nhấn giữ để xem ảnh gốc trước khi chỉnh"
+            onClick={() => setIsComparing(!isComparing)}
+            title="Bật/tắt thanh kéo so sánh Ảnh gốc & Ảnh đã chỉnh"
             className={`flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
               isComparing
                 ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/50'
                 : 'bg-white/5 text-slate-200 hover:bg-white/10'
             }`}
           >
-            <Eye className="w-4 h-4" />
-            <span className="hidden sm:inline">Giữ xem ảnh gốc</span>
+            <Columns2 className="w-4 h-4" />
+            <span className="hidden sm:inline">So sánh</span>
           </button>
 
           <button
@@ -120,7 +115,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onFileSelected }) => {
         </div>
       )}
 
-      {/* Phải: Mở ảnh mới + Xuất ảnh */}
+      {/* Phải: Mở ảnh mới + Sửa hàng loạt + Xuất ảnh */}
       <div className="flex items-center gap-1.5 md:gap-2">
         <input
           ref={fileInputRef}
@@ -138,6 +133,17 @@ export const TopBar: React.FC<TopBarProps> = ({ onFileSelected }) => {
           <FolderOpen className="w-4 h-4" />
           <span className="hidden sm:inline">{imageSrc ? 'Mở ảnh khác' : 'Mở ảnh'}</span>
         </button>
+
+        {imageSrc && (
+          <button
+            onClick={() => setShowBatchModal(true)}
+            title="Áp màu hiện tại cho nhiều ảnh cùng lúc và xuất file .zip"
+            className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg text-xs font-medium bg-white/8 hover:bg-white/15 text-slate-100 transition cursor-pointer"
+          >
+            <Images className="w-4 h-4 text-emerald-400" />
+            <span className="hidden lg:inline">Hàng loạt</span>
+          </button>
+        )}
 
         {imageSrc && (
           <button

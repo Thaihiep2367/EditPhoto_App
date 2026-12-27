@@ -1,17 +1,20 @@
 import React, { useRef, useState } from 'react';
-import { Sparkles, Trash2, Upload } from 'lucide-react';
-import { FILTER_PRESETS, PRESET_CATEGORIES } from '../../constants/presets';
+import { BookmarkPlus, Download, Sparkles, Trash2, Upload } from 'lucide-react';
+import { createDefaultAdjustments, FILTER_PRESETS, PRESET_CATEGORIES } from '../../constants/presets';
 import { useEditorStore } from '../../store/useEditorStore';
-import { PresetCategory } from '../../types/editor';
-import { parseLightroomXmp } from '../../utils/xmpParser';
+import { FilterPreset, PresetCategory } from '../../types/editor';
+import { exportPresetToXmp, parseLightroomXmp } from '../../utils/xmpParser';
 import { SliderRow } from './SliderRow';
 
 export const FiltersPanel: React.FC = () => {
   const xmpInputRef = useRef<HTMLInputElement>(null);
   const [selectedCategory, setSelectedCategory] = useState<'all' | PresetCategory>('all');
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [newPresetName, setNewPresetName] = useState('');
 
   const {
+    adjustments,
     activePresetId,
     presetIntensity,
     customPresets,
@@ -19,8 +22,40 @@ export const FiltersPanel: React.FC = () => {
     setPresetIntensity,
     addCustomPresets,
     removeCustomPreset,
+    saveCurrentAsPreset,
     commitHistory,
   } = useEditorStore();
+
+  const downloadXmpFile = (presetName: string, presetAdj: Partial<typeof adjustments>) => {
+    const merged = {
+      ...createDefaultAdjustments(),
+      ...presetAdj,
+      hsl: { ...createDefaultAdjustments().hsl, ...(presetAdj.hsl ?? {}) },
+      curves: { ...createDefaultAdjustments().curves, ...(presetAdj.curves ?? {}) },
+    };
+    const xml = exportPresetToXmp(presetName, merged);
+    const blob = new Blob([xml], { type: 'application/rdf+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${presetName.toLowerCase().replace(/[^a-z0-9-_]+/gi, '-') || 'preset'}.xmp`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSaveCurrentPreset = () => {
+    const name = newPresetName.trim() || `Màu của tôi ${customPresets.length + 1}`;
+    saveCurrentAsPreset(name);
+    setSelectedCategory('custom');
+    setNewPresetName('');
+    setSavingPreset(false);
+    setImportNotice(`Đã lưu bộ lọc "${name}" vào mục Của tôi!`);
+  };
+
+  const handleExportPreset = (preset: FilterPreset, e: React.MouseEvent) => {
+    e.stopPropagation();
+    downloadXmpFile(preset.name, preset.adjustments);
+  };
 
   const allPresets = [...customPresets, ...FILTER_PRESETS];
   const visiblePresets =
@@ -63,7 +98,7 @@ export const FiltersPanel: React.FC = () => {
         <div>
           <h2 className="text-sm font-semibold text-white">Bộ lọc màu Lightroom</h2>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            {allPresets.length} công thức màu phổ biến — chọn 1 chạm
+            {allPresets.length} công thức màu — hỗ trợ nhập/xuất .xmp
           </p>
         </div>
         <button
@@ -75,6 +110,44 @@ export const FiltersPanel: React.FC = () => {
           <span>Nhập .xmp</span>
         </button>
       </div>
+
+      {/* Lưu preset hiện tại & Xuất .xmp */}
+      <div className="flex gap-1.5">
+        <button
+          onClick={() => setSavingPreset((v) => !v)}
+          className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#1e212b] hover:bg-white/10 border border-white/10 text-[11px] font-medium text-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <BookmarkPlus className="w-3.5 h-3.5 text-violet-400" />
+          <span>Lưu preset này</span>
+        </button>
+        <button
+          onClick={() => downloadXmpFile('lumina-preset', adjustments)}
+          title="Tải thông số màu hiện tại thành file Lightroom .xmp"
+          className="py-1.5 px-2.5 rounded-lg bg-[#1e212b] hover:bg-white/10 border border-white/10 text-[11px] font-medium text-slate-200 flex items-center justify-center gap-1 transition cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Xuất .xmp</span>
+        </button>
+      </div>
+
+      {savingPreset && (
+        <div className="p-2.5 rounded-xl bg-[#1e212b] border border-indigo-400/40 flex gap-1.5">
+          <input
+            type="text"
+            value={newPresetName}
+            onChange={(e) => setNewPresetName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleSaveCurrentPreset()}
+            placeholder="Đặt tên bộ lọc..."
+            className="flex-1 min-w-0 rounded-lg bg-[#12141c] border border-white/12 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
+          />
+          <button
+            onClick={handleSaveCurrentPreset}
+            className="px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-xs font-semibold text-white cursor-pointer"
+          >
+            Lưu
+          </button>
+        </div>
+      )}
 
       {importNotice && (
         <div className="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-[11px] text-emerald-200">
@@ -137,17 +210,27 @@ export const FiltersPanel: React.FC = () => {
               }`}
             >
               {isCustom && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    removeCustomPreset(preset.id);
-                  }}
-                  title="Xóa bộ lọc đã nhập"
-                  className="absolute top-2 right-2 p-1 rounded-md bg-black/50 text-slate-300 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
+                <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                  <button
+                    type="button"
+                    onClick={(e) => handleExportPreset(preset, e)}
+                    title="Xuất thành file .xmp"
+                    className="p-1 rounded-md bg-black/60 text-slate-200 hover:text-emerald-400 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeCustomPreset(preset.id);
+                    }}
+                    title="Xóa bộ lọc này"
+                    className="p-1 rounded-md bg-black/60 text-slate-200 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
               )}
 
               <div

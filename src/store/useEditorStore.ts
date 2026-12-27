@@ -163,10 +163,13 @@ interface EditorStore {
   activeTool: ToolId;
   zoom: number;
   isComparing: boolean;
+  compareSplit: number; // 0..100 (vị trí thanh kéo so sánh trước/sau)
   showExportModal: boolean;
+  showBatchModal: boolean;
 
   // Dữ liệu chỉnh sửa
   adjustments: Adjustments;
+  copiedAdjustments: Adjustments | null;
   activePresetId: string;
   presetIntensity: number; // 0 .. 100
   customPresets: FilterPreset[];
@@ -192,10 +195,15 @@ interface EditorStore {
   setActiveTool: (tool: ToolId) => void;
   setZoom: (zoom: number) => void;
   setIsComparing: (val: boolean) => void;
+  setCompareSplit: (val: number) => void;
   setShowExportModal: (val: boolean) => void;
+  setShowBatchModal: (val: boolean) => void;
 
   // Chỉnh màu & Bộ lọc
   setAdjustment: <K extends keyof Adjustments>(key: K, value: Adjustments[K]) => void;
+  copyAdjustments: () => void;
+  pasteAdjustments: () => void;
+  saveCurrentAsPreset: (name: string) => FilterPreset;
   setHslChannel: (color: HslColorKey, patch: Partial<HslChannel>) => void;
   resetHsl: () => void;
   setCurvePoints: (channel: CurveChannel, points: CurvePoint[]) => void;
@@ -271,9 +279,12 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     activeTool: 'adjust',
     zoom: 1,
     isComparing: false,
+    compareSplit: 50,
     showExportModal: false,
+    showBatchModal: false,
 
     adjustments: createDefaultAdjustments(),
+    copiedAdjustments: null,
     activePresetId: 'original',
     presetIntensity: 100,
     customPresets: [],
@@ -355,13 +366,51 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     setActiveTool: (tool) => set({ activeTool: tool }),
     setZoom: (zoom) => set({ zoom: Math.min(4, Math.max(0.25, zoom)) }),
     setIsComparing: (val) => set({ isComparing: val }),
+    setCompareSplit: (val) => set({ compareSplit: Math.min(98, Math.max(2, val)) }),
     setShowExportModal: (val) => set({ showExportModal: val }),
+    setShowBatchModal: (val) => set({ showBatchModal: val }),
 
     setAdjustment: (key, value) =>
       set((s) => ({
         adjustments: { ...s.adjustments, [key]: value },
         activePresetId: 'custom',
       })),
+
+    copyAdjustments: () =>
+      set((s) => ({
+        copiedAdjustments: cloneAdjustments(s.adjustments),
+      })),
+
+    pasteAdjustments: () =>
+      set((s) => {
+        if (!s.copiedAdjustments) return s;
+        return {
+          past: pushHistory(),
+          future: [],
+          adjustments: cloneAdjustments(s.copiedAdjustments),
+          activePresetId: 'custom',
+        };
+      }),
+
+    saveCurrentAsPreset: (name) => {
+      const s = get();
+      const preset: FilterPreset = {
+        id: `my-preset-${Date.now()}`,
+        name: name.trim() || 'Bộ lọc của tôi',
+        category: 'custom',
+        description: 'Preset tự lưu từ thông số hiện tại',
+        accent: 'from-violet-500 to-fuchsia-500',
+        adjustments: cloneAdjustments(s.adjustments),
+      };
+      const next = [preset, ...s.customPresets];
+      saveCustomPresets(next);
+      set({
+        customPresets: next,
+        activePresetId: preset.id,
+        presetIntensity: 100,
+      });
+      return preset;
+    },
 
     setHslChannel: (color, patch) =>
       set((s) => ({

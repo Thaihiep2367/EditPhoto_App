@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseLightroomXmp } from '../xmpParser';
+import { createDefaultAdjustments } from '../../constants/presets';
+import { exportPresetToXmp, parseLightroomXmp } from '../xmpParser';
 
 describe('parseLightroomXmp', () => {
   it('đọc đúng tên và thông số cơ bản từ file Lightroom .xmp', () => {
@@ -78,5 +79,25 @@ describe('parseLightroomXmp', () => {
       { x: 128, y: 128 },
       { x: 255, y: 245 },
     ]);
+  });
+
+  it('xuất ra .xmp và đọc lại (round-trip) giữ đúng tên, HSL và Tone Curve', () => {
+    const adj = createDefaultAdjustments();
+    adj.exposure = 19;
+    adj.highlights = -27;
+    adj.hsl.green.saturation = -35;
+    adj.curves.rgb = [
+      { x: 0, y: 20 },
+      { x: 128, y: 132 },
+      { x: 255, y: 250 },
+    ];
+
+    const xml = exportPresetToXmp('Mau Da Nang', adj);
+    const parsed = parseLightroomXmp(xml, 'mau-da-nang.xmp');
+    expect(parsed.name).toBe('Mau Da Nang');
+    expect(parsed.adjustments.exposure).toBe(19);
+    expect(parsed.adjustments.highlights).toBe(-27);
+    expect(parsed.adjustments.hsl?.green.saturation).toBe(-35);
+    expect(parsed.adjustments.curves?.rgb).toEqual(adj.curves.rgb);
   });
 });

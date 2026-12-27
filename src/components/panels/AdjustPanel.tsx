@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ClipboardCheck, Copy } from 'lucide-react';
 import { HSL_COLOR_LIST } from '../../constants/presets';
 import { useEditorStore } from '../../store/useEditorStore';
 import { CurveChannel, HslColorKey } from '../../types/editor';
@@ -11,17 +12,27 @@ export const AdjustPanel: React.FC = () => {
   const [subTab, setSubTab] = useState<AdjustSubTab>('basic');
   const [selectedColor, setSelectedColor] = useState<HslColorKey>('orange');
   const [curveChannel, setCurveChannel] = useState<CurveChannel>('rgb');
+  const [copiedFlash, setCopiedFlash] = useState(false);
 
   const {
     adjustments,
+    copiedAdjustments,
     setAdjustment,
     setHslChannel,
     resetHsl,
     setCurvePoints,
     resetCurve,
+    copyAdjustments,
+    pasteAdjustments,
     commitHistory,
     resetAdjustments,
   } = useEditorStore();
+
+  const handleCopy = () => {
+    copyAdjustments();
+    setCopiedFlash(true);
+    window.setTimeout(() => setCopiedFlash(false), 1500);
+  };
 
   const currentHsl = adjustments.hsl[selectedColor];
   const activeColorMeta = HSL_COLOR_LIST.find((c) => c.key === selectedColor)!;
@@ -39,7 +50,26 @@ export const AdjustPanel: React.FC = () => {
           onClick={resetAdjustments}
           className="text-xs text-indigo-400 hover:text-indigo-300 font-medium cursor-pointer"
         >
-          Đặt lại tất cả
+          Đặt lại
+        </button>
+      </div>
+
+      {/* Chép / Dán thông số màu giữa các ảnh */}
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          onClick={handleCopy}
+          className="py-1.5 px-2.5 rounded-lg bg-[#1e212b] hover:bg-white/10 border border-white/10 text-[11px] font-medium text-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <Copy className="w-3.5 h-3.5 text-indigo-400" />
+          <span>{copiedFlash ? 'Đã chép màu!' : 'Chép thông số'}</span>
+        </button>
+        <button
+          onClick={pasteAdjustments}
+          disabled={!copiedAdjustments}
+          className="py-1.5 px-2.5 rounded-lg bg-[#1e212b] hover:bg-white/10 border border-white/10 text-[11px] font-medium text-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+        >
+          <ClipboardCheck className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Dán thông số</span>
         </button>
       </div>
 

@@ -176,3 +176,73 @@ export function parseLightroomXmp(xmlText: string, fileName: string): FilterPres
     adjustments: adj,
   };
 }
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatCurveSeq(tagName: string, pts: CurvePoint[]): string {
+  if (!pts || pts.length < 2) return '';
+  const items = pts.map((p) => `      <rdf:li>${Math.round(p.x)}, ${Math.round(p.y)}</rdf:li>`).join('\n');
+  return `    <crs:${tagName}>\n     <rdf:Seq>\n${items}\n     </rdf:Seq>\n    </crs:${tagName}>`;
+}
+
+/**
+ * Xuất thông số chỉnh màu hiện tại ra file Adobe Lightroom Preset (.xmp)
+ */
+export function exportPresetToXmp(presetName: string, adj: Adjustments): string {
+  const attrs: string[] = [
+    'crs:Version="15.0"',
+    'crs:ProcessVersion="11.0"',
+    `crs:Exposure2012="${(adj.exposure / 38).toFixed(2)}"`,
+    `crs:Contrast2012="${Math.round(adj.contrast / 0.85)}"`,
+    `crs:Highlights2012="${Math.round(adj.highlights / 0.9)}"`,
+    `crs:Shadows2012="${Math.round(adj.shadows / 0.9)}"`,
+    `crs:Whites2012="${Math.round(adj.whites / 0.9)}"`,
+    `crs:Blacks2012="${Math.round(adj.blacks / 0.9)}"`,
+    `crs:Clarity2012="${Math.round(adj.clarity / 0.9)}"`,
+    `crs:Dehaze="${Math.round(adj.dehaze / 0.9)}"`,
+    `crs:Saturation="${Math.round(adj.saturation / 0.85)}"`,
+    `crs:IncrementalTemperature="${Math.round(adj.temperature)}"`,
+    `crs:IncrementalTint="${Math.round(adj.tint / 0.9)}"`,
+    `crs:PostCropVignetteAmount="${adj.vignette > 0 ? -Math.round(adj.vignette / 0.9) : 0}"`,
+    `crs:GrainAmount="${Math.round(adj.grain / 0.8)}"`,
+    `crs:ConvertToGrayscale="${adj.grayscale >= 50 ? 'True' : 'False'}"`,
+  ];
+
+  for (const { key, xmpName } of XMP_HSL_MAP) {
+    const ch = adj.hsl[key];
+    if (ch.hue !== 0) attrs.push(`crs:HueAdjustment${xmpName}="${Math.round(ch.hue)}"`);
+    if (ch.saturation !== 0) attrs.push(`crs:SaturationAdjustment${xmpName}="${Math.round(ch.saturation)}"`);
+    if (ch.luminance !== 0) attrs.push(`crs:LuminanceAdjustment${xmpName}="${Math.round(ch.luminance)}"`);
+  }
+
+  const curveBlocks = [
+    formatCurveSeq('ToneCurvePV2012', adj.curves.rgb),
+    formatCurveSeq('ToneCurvePV2012Red', adj.curves.r),
+    formatCurveSeq('ToneCurvePV2012Green', adj.curves.g),
+    formatCurveSeq('ToneCurvePV2012Blue', adj.curves.b),
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return `<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Lumina Studio">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+    ${attrs.join('\n    ')}>
+   <crs:Name>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default">${escapeXml(presetName)}</rdf:li>
+    </rdf:Alt>
+   </crs:Name>
+${curveBlocks}
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+`;
+}
