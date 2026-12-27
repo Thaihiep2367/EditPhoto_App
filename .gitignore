@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+ai-server/.venv/
+ai-server/__pycache__/
 
 # Build output
 dist/
