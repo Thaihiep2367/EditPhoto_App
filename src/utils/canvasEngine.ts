@@ -1,4 +1,5 @@
 import { InpaintStroke } from './aiTools';
+import { preloadLutImage } from './lut3d';
 import { renderImageWithWebGL } from './webglColorEngine';
 import {
   Adjustments,
@@ -408,8 +409,14 @@ export function renderComposition(
           }
         }
 
-        // Ưu tiên WebGL GPU (nhanh, hỗ trợ đầy đủ HSL 8 màu, Tone Curve, Highlights/Shadows/Clarity/Dehaze)
-        const glCanvas = renderImageWithWebGL(baseImg, sceneW, sceneH, adjustments);
+        // Ưu tiên WebGL GPU (nhanh, hỗ trợ đầy đủ HSL 8 màu, Tone Curve, 3D LUT, Highlights/Shadows/Clarity/Dehaze)
+        const glCanvas = renderImageWithWebGL(
+          baseImg,
+          sceneW,
+          sceneH,
+          adjustments,
+          options?.onOverlayLoaded
+        );
         if (glCanvas) {
           lctx.save();
           if (adjustments.blur > 0) {
@@ -617,6 +624,9 @@ export async function exportComposition(
       return urls;
     });
   await Promise.all(extraUrls.map((u) => preloadOverlayImage(u).catch(() => null)));
+  if (state.adjustments.lutUrl) {
+    await preloadLutImage(state.adjustments.lutUrl).catch(() => null);
+  }
 
   const outCanvas = document.createElement('canvas');
   renderComposition(outCanvas, image, state, {

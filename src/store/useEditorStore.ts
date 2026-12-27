@@ -5,9 +5,10 @@ import {
   DEFAULT_TRANSFORM,
   FILTER_PRESETS,
 } from '../constants/presets';
+import { LutPreset } from '../constants/luts';
 import { createDefaultCurves } from '../utils/curveLut';
 import { InpaintStroke } from '../utils/aiTools';
-import { SavedDraft, saveCustomPresets } from '../utils/storage';
+import { SavedDraft, saveCustomLuts, saveCustomPresets } from '../utils/storage';
 import {
   Adjustments,
   BrushSettings,
@@ -173,6 +174,8 @@ interface EditorStore {
   activePresetId: string;
   presetIntensity: number; // 0 .. 100
   customPresets: FilterPreset[];
+  activeLutId: string | null;
+  customLuts: LutPreset[];
   transform: TransformState;
   layers: Layer[];
   activeLayerId: string;
@@ -214,6 +217,11 @@ interface EditorStore {
   setCustomPresets: (presets: FilterPreset[]) => void;
   addCustomPresets: (presets: FilterPreset[]) => void;
   removeCustomPreset: (presetId: string) => void;
+  applyLut3D: (lut: LutPreset | null, intensity?: number) => void;
+  setLutIntensity: (intensity: number) => void;
+  setCustomLuts: (luts: LutPreset[]) => void;
+  addCustomLuts: (luts: LutPreset[]) => void;
+  removeCustomLut: (lutId: string) => void;
   resetAdjustments: () => void;
 
   // Cắt, xoay, lật
@@ -288,6 +296,8 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     activePresetId: 'original',
     presetIntensity: 100,
     customPresets: [],
+    activeLutId: null,
+    customLuts: [],
     transform: { ...DEFAULT_TRANSFORM, crop: { ...DEFAULT_TRANSFORM.crop } },
     layers: createBaseLayers(),
     activeLayerId: 'layer-base-image',
@@ -322,6 +332,7 @@ export const useEditorStore = create<EditorStore>((set, get) => {
         adjustments: createDefaultAdjustments(),
         activePresetId: 'original',
         presetIntensity: 100,
+        activeLutId: null,
         transform: { ...DEFAULT_TRANSFORM, crop: { ...DEFAULT_TRANSFORM.crop } },
         layers: createBaseLayers(),
         activeLayerId: 'layer-base-image',
@@ -516,6 +527,46 @@ export const useEditorStore = create<EditorStore>((set, get) => {
         const next = s.customPresets.filter((p) => p.id !== presetId);
         saveCustomPresets(next);
         return { customPresets: next };
+      }),
+
+    applyLut3D: (lut, intensity = 100) =>
+      set((s) => ({
+        past: pushHistory(),
+        future: [],
+        activeLutId: lut ? lut.id : null,
+        adjustments: {
+          ...s.adjustments,
+          lutUrl: lut ? lut.url : undefined,
+          lutSize: lut ? lut.size : undefined,
+          lutIntensity: lut ? intensity : 0,
+        },
+      })),
+
+    setLutIntensity: (intensity) =>
+      set((s) => ({
+        adjustments: {
+          ...s.adjustments,
+          lutIntensity: intensity,
+        },
+      })),
+
+    setCustomLuts: (luts) => set({ customLuts: luts }),
+
+    addCustomLuts: (luts) =>
+      set((s) => {
+        const next = [...luts, ...s.customLuts];
+        saveCustomLuts(next);
+        return { customLuts: next };
+      }),
+
+    removeCustomLut: (lutId) =>
+      set((s) => {
+        const next = s.customLuts.filter((l) => l.id !== lutId);
+        saveCustomLuts(next);
+        return {
+          customLuts: next,
+          activeLutId: s.activeLutId === lutId ? null : s.activeLutId,
+        };
       }),
 
     resetAdjustments: () =>

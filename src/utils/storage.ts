@@ -5,6 +5,7 @@ const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 const DRAFT_KEY = 'current-draft';
 const PRESETS_KEY = 'custom-presets';
+const LUTS_KEY = 'custom-luts';
 
 export interface SavedDraft {
   imageSrc: string;
@@ -120,6 +121,22 @@ export async function saveCustomPresets(presets: FilterPreset[]): Promise<void> 
 export async function loadCustomPresets(): Promise<FilterPreset[]> {
   try {
     return (await idbGet<FilterPreset[]>(PRESETS_KEY)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCustomLuts<T>(luts: T[]): Promise<void> {
+  try {
+    await idbSet(LUTS_KEY, luts);
+  } catch (err) {
+    console.warn('Không thể lưu LUT tùy chỉnh:', err);
+  }
+}
+
+export async function loadCustomLuts<T>(): Promise<T[]> {
+  try {
+    return (await idbGet<T[]>(LUTS_KEY)) ?? [];
   } catch {
     return [];
   }

@@ -71,6 +71,9 @@ export interface Adjustments {
   highlightStrength: number; // 0 .. 100
   hsl: HslSettings;
   curves: ToneCurves;
+  lutUrl?: string;      // URL hoặc DataURL của 3D LUT PNG strip
+  lutSize?: number;     // 17 hoặc 33
+  lutIntensity?: number; // 0 .. 100
 }
 
 export interface CropRect {

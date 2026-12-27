@@ -11,11 +11,13 @@ import { ToolId } from './types/editor';
 import { createSampleImageDataUrl } from './utils/sampleImages';
 import {
   clearDraft,
+  loadCustomLuts,
   loadCustomPresets,
   loadDraft,
   SavedDraft,
   saveDraft,
 } from './utils/storage';
+import { LutPreset } from './constants/luts';
 
 export function App() {
   const {
@@ -33,6 +35,7 @@ export function App() {
     loadImage,
     restoreDraft,
     setCustomPresets,
+    setCustomLuts,
     undo,
     redo,
   } = useEditorStore();
@@ -40,15 +43,18 @@ export function App() {
   const [mobileSheetOpen, setMobileSheetOpen] = useState(true);
   const [savedDraft, setSavedDraft] = useState<SavedDraft | null>(null);
 
-  // Nạp preset tùy chỉnh & kiểm tra bản nháp đang làm dở trong IndexedDB
+  // Nạp preset & LUT tùy chỉnh + kiểm tra bản nháp đang làm dở trong IndexedDB
   useEffect(() => {
     loadCustomPresets().then((presets) => {
       if (presets.length > 0) setCustomPresets(presets);
     });
+    loadCustomLuts<LutPreset>().then((luts) => {
+      if (luts.length > 0) setCustomLuts(luts);
+    });
     loadDraft().then((draft) => {
       if (draft?.imageSrc) setSavedDraft(draft);
     });
-  }, [setCustomPresets]);
+  }, [setCustomPresets, setCustomLuts]);
 
   // Tự động lưu bản nháp vào IndexedDB sau 800ms khi chỉnh sửa
   useEffect(() => {

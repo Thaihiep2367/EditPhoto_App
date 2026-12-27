@@ -1,5 +1,6 @@
 import { Adjustments, HslColorKey } from '../types/editor';
 import { buildCombinedCurveLutTextureData } from './curveLut';
+import { getCachedLutImage, preloadLutImage } from './lut3d';
 
 const HSL_KEYS: HslColorKey[] = [
   'red',
@@ -27,6 +28,10 @@ precision mediump float;
 
 uniform sampler2D u_image;
 uniform sampler2D u_curveLut;
+uniform sampler2D u_lut3d;
+uniform float u_hasLut;
+uniform float u_lutSize;
+uniform float u_lutIntensity;
 uniform vec2 u_texelSize;
 
 uniform float u_exposure;
@@ -110,6 +115,22 @@ float hueDistance(float h1, float h2) {
 
 float randHash(vec2 co) {
   return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+vec3 sampleLut3D(vec3 color, float size) {
+  float maxIdx = size - 1.0;
+  float blue = clamp(color.b, 0.0, 1.0) * maxIdx;
+  float b0 = floor(blue);
+  float b1 = min(maxIdx, b0 + 1.0);
+  float bFrac = blue - b0;
+
+  float u0 = (b0 * size + 0.5 + clamp(color.r, 0.0, 1.0) * maxIdx) / (size * size);
+  float u1 = (b1 * size + 0.5 + clamp(color.r, 0.0, 1.0) * maxIdx) / (size * size);
+  float v = (0.5 + clamp(color.g, 0.0, 1.0) * maxIdx) / size;
+
+  vec3 c0 = texture2D(u_lut3d, vec2(u0, v)).rgb;
+  vec3 c1 = texture2D(u_lut3d, vec2(u1, v)).rgb;
+  return mix(c0, c1, bFrac);
 }
 
 void main() {
@@ -251,7 +272,13 @@ void main() {
     c *= vig;
   }
 
-  // 13. Film Grain
+  // 13. 3D LUT (.cube) Trilinear Interpolation trên GPU
+  if (u_hasLut > 0.5 && u_lutIntensity > 0.001 && u_lutSize >= 2.0) {
+    vec3 lutC = sampleLut3D(clamp(c, 0.0, 1.0), u_lutSize);
+    c = mix(c, lutC, u_lutIntensity);
+  }
+
+  // 14. Film Grain
   if (u_grain > 0.001) {
     float n = (randHash(v_texCoord * 1200.0) - 0.5) * u_grain * 0.22;
     c += n;
@@ -280,6 +307,7 @@ interface WebGLRendererState {
   program: WebGLProgram;
   imageTexture: WebGLTexture;
   lutTexture: WebGLTexture;
+  lut3dTexture: WebGLTexture;
   uniforms: Record<string, WebGLUniformLocation | null>;
 }
 
@@ -381,10 +409,29 @@ function getWebGLRenderer(): WebGLRendererState | null {
 
     const imageTexture = createTex();
     const lutTexture = createTex();
+    const lut3dTexture = createTex();
+
+    // Khởi tạo 1 pixel mặc định cho lut3dTexture để tránh warning WebGL khi chưa chọn LUT
+    gl.bindTexture(gl.TEXTURE_2D, lut3dTexture);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([0, 0, 0, 255])
+    );
 
     const uniformNames = [
       'u_image',
       'u_curveLut',
+      'u_lut3d',
+      'u_hasLut',
+      'u_lutSize',
+      'u_lutIntensity',
       'u_texelSize',
       'u_exposure',
       'u_brightness',
@@ -418,7 +465,7 @@ function getWebGLRenderer(): WebGLRendererState | null {
       uniforms[name] = gl.getUniformLocation(program, name);
     }
 
-    cachedRenderer = { canvas, gl, program, imageTexture, lutTexture, uniforms };
+    cachedRenderer = { canvas, gl, program, imageTexture, lutTexture, lut3dTexture, uniforms };
     return cachedRenderer;
   } catch (err) {
     console.warn('WebGL init failed, falling back to Canvas 2D:', err);
@@ -435,12 +482,13 @@ export function renderImageWithWebGL(
   source: HTMLImageElement,
   width: number,
   height: number,
-  adj: Adjustments
+  adj: Adjustments,
+  onLutLoaded?: () => void
 ): HTMLCanvasElement | null {
   const r = getWebGLRenderer();
   if (!r) return null;
 
-  const { canvas, gl, program, imageTexture, lutTexture, uniforms } = r;
+  const { canvas, gl, program, imageTexture, lutTexture, lut3dTexture, uniforms } = r;
 
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
@@ -472,6 +520,28 @@ export function renderImageWithWebGL(
     lutData
   );
   gl.uniform1i(uniforms.u_curveLut, 1);
+
+  // Nạp 3D LUT texture lên texture unit 2 nếu người dùng đang chọn LUT
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, lut3dTexture);
+  let hasLut = 0;
+  let lutSize = adj.lutSize ?? 17;
+  if (adj.lutUrl && (adj.lutIntensity ?? 100) > 0) {
+    const lutImg = getCachedLutImage(adj.lutUrl);
+    if (lutImg) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lutImg);
+      hasLut = 1;
+      lutSize = lutImg.naturalHeight || lutSize;
+    } else {
+      preloadLutImage(adj.lutUrl)
+        .then(() => onLutLoaded?.())
+        .catch(() => {});
+    }
+  }
+  gl.uniform1i(uniforms.u_lut3d, 2);
+  gl.uniform1f(uniforms.u_hasLut, hasLut);
+  gl.uniform1f(uniforms.u_lutSize, lutSize);
+  gl.uniform1f(uniforms.u_lutIntensity, (adj.lutIntensity ?? 100) / 100);
 
   gl.uniform2f(uniforms.u_texelSize, 1 / width, 1 / height);
   gl.uniform1f(uniforms.u_exposure, adj.exposure / 100);
