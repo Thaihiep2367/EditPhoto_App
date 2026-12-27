@@ -26,11 +26,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Cache-first cho các file model AI tách nền (.onnx, .wasm, imgly CDN) để dùng offline sau lần tải đầu
+  // Cache-first cho các file model AI tách nền & ONNX WASM để dùng offline sau lần tải đầu
   const isAiAsset =
     url.pathname.endsWith('.onnx') ||
     url.pathname.endsWith('.wasm') ||
     url.hostname.includes('imgly') ||
+    url.hostname.includes('jsdelivr') ||
     url.pathname.includes('/models/');
 
   if (isAiAsset) {

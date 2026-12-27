@@ -145,6 +145,9 @@ async function getOnnxSession(
   onProgress?: (p: AiProgress) => void
 ) {
   const ort = await import('onnxruntime-web');
+  // Nạp file WASM từ CDN jsDelivr để tránh vượt giới hạn 25 MiB/file của Cloudflare Pages
+  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/';
+
   const existing = sessionCache.get(modelId);
   if (existing) {
     return { ort, session: existing as Awaited<ReturnType<typeof ort.InferenceSession.create>> };
