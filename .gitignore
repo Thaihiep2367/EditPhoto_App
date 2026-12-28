@@ -6,6 +6,8 @@ ai-server/__pycache__/
 # Build output
 dist/
 dist-ssr/
+playwright-report/
+test-results/
 *.local
 
 # Logs

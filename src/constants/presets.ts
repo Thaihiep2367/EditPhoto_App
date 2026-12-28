@@ -17,8 +17,18 @@ export function createDefaultBeauty(): BeautySettings {
     skinRosy: 0,
     eyeWhiten: 0,
     blemishSoft: 0,
+    lipTint: 0,
+    lipColor: '#d94668',
   };
 }
+
+export const LIP_COLOR_SWATCHES = [
+  { label: 'Hồng tự nhiên', hex: '#d94668' },
+  { label: 'Cam đào', hex: '#e06b50' },
+  { label: 'Hồng đất', hex: '#b55666' },
+  { label: 'Đỏ tươi', hex: '#cc2936' },
+  { label: 'Đỏ rượu', hex: '#8c2238' },
+];
 
 export const BEAUTY_AUTO_PRESETS: {
   id: string;
@@ -36,6 +46,8 @@ export const BEAUTY_AUTO_PRESETS: {
       skinRosy: 16,
       eyeWhiten: 18,
       blemishSoft: 18,
+      lipTint: 16,
+      lipColor: '#d94668',
     },
   },
   {
@@ -48,6 +60,8 @@ export const BEAUTY_AUTO_PRESETS: {
       skinRosy: 24,
       eyeWhiten: 28,
       blemishSoft: 30,
+      lipTint: 28,
+      lipColor: '#cc2936',
     },
   },
   {
@@ -60,6 +74,8 @@ export const BEAUTY_AUTO_PRESETS: {
       skinRosy: 34,
       eyeWhiten: 24,
       blemishSoft: 24,
+      lipTint: 24,
+      lipColor: '#e06b50',
     },
   },
 ];

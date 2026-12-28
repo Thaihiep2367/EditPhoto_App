@@ -53,6 +53,8 @@ export interface BeautySettings {
   skinRosy: number;     // 0 .. 100 (hồng hào tự nhiên)
   eyeWhiten: number;    // 0 .. 100 (sáng mắt & trắng răng)
   blemishSoft: number;  // 0 .. 100 (giảm quầng thâm / rãnh tối trên da)
+  lipTint: number;      // 0 .. 100 (son môi tự nhiên khi nhận diện được khuôn mặt)
+  lipColor: string;     // màu son hex
 }
 
 export interface Adjustments {

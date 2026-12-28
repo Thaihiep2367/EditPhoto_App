@@ -163,11 +163,13 @@ export function runLocalPromptEdit(
   // 6. Làm đẹp chân dung
   if (/(lam dep|min da|sang da|trang hong|chan dung|da dep|quang tham|rang)/.test(q)) {
     adj.beauty = {
+      ...adj.beauty,
       skinSmooth: clamp(Math.max(adj.beauty.skinSmooth, 46 * mult), 0, 100),
       skinBrighten: clamp(Math.max(adj.beauty.skinBrighten, 30 * mult), 0, 100),
       skinRosy: clamp(Math.max(adj.beauty.skinRosy, 22 * mult), 0, 100),
       eyeWhiten: clamp(Math.max(adj.beauty.eyeWhiten, 20 * mult), 0, 100),
       blemishSoft: clamp(Math.max(adj.beauty.blemishSoft, 22 * mult), 0, 100),
+      lipTint: clamp(Math.max(adj.beauty.lipTint, 18 * mult), 0, 100),
     };
     actions.push('làm mịn, sáng và hồng hào làn da');
   }
@@ -185,6 +187,6 @@ export function runLocalPromptEdit(
 
   return {
     adjustments: adj,
-    summary: `AI cục bộ (không cần API Key) đã ${actions.join(', ')}.`,
+    summary: `Chỉnh nhanh theo từ khóa (không cần API Key): đã ${actions.join(', ')}.`,
   };
 }

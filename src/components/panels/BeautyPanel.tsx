@@ -1,12 +1,58 @@
-import React, { useState } from 'react';
-import { RotateCcw, Sparkles, Wand2 } from 'lucide-react';
-import { BEAUTY_AUTO_PRESETS } from '../../constants/presets';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Loader2, RefreshCw, RotateCcw, ScanFace, Sparkles, Wand2 } from 'lucide-react';
+import { BEAUTY_AUTO_PRESETS, LIP_COLOR_SWATCHES } from '../../constants/presets';
 import { useEditorStore } from '../../store/useEditorStore';
+import { detectFaceMask, getCachedFaceMask } from '../../utils/faceLandmarker';
 import { SliderRow } from './SliderRow';
 
 export const BeautyPanel: React.FC = () => {
-  const { adjustments, setBeauty, resetBeauty, commitHistory } = useEditorStore();
+  const {
+    imageSrc,
+    layers,
+    adjustments,
+    setBeauty,
+    resetBeauty,
+    commitHistory,
+    bumpFaceMaskVersion,
+  } = useEditorStore();
   const [activeAutoId, setActiveAutoId] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [faceCount, setFaceCount] = useState<number | null>(null);
+  const [scanError, setScanError] = useState(false);
+
+  const baseLayer = layers.find((l) => l.type === 'image');
+  const currentWorkingSrc = baseLayer?.customSrc ?? imageSrc;
+
+  const runFaceScan = useCallback(
+    async (force = false) => {
+      if (!currentWorkingSrc) return;
+      if (!force) {
+        const cached = getCachedFaceMask(currentWorkingSrc);
+        if (cached) {
+          setFaceCount(cached.faceCount);
+          return;
+        }
+      }
+      setScanning(true);
+      setScanError(false);
+      try {
+        const res = await detectFaceMask(currentWorkingSrc, force);
+        setFaceCount(res.faceCount);
+        bumpFaceMaskVersion();
+      } catch (err) {
+        console.warn('MediaPipe face detection fallback:', err);
+        setScanError(true);
+        setFaceCount(0);
+      } finally {
+        setScanning(false);
+      }
+    },
+    [currentWorkingSrc, bumpFaceMaskVersion]
+  );
+
+  useEffect(() => {
+    runFaceScan(false);
+  }, [runFaceScan]);
 
   const b = adjustments.beauty;
   const hasAnyBeauty =
@@ -14,7 +60,8 @@ export const BeautyPanel: React.FC = () => {
     b.skinBrighten > 0 ||
     b.skinRosy > 0 ||
     b.eyeWhiten > 0 ||
-    b.blemishSoft > 0;
+    b.blemishSoft > 0 ||
+    b.lipTint > 0;
 
   const applyAutoPreset = (presetId: string) => {
     const preset = BEAUTY_AUTO_PRESETS.find((p) => p.id === presetId);
@@ -29,7 +76,7 @@ export const BeautyPanel: React.FC = () => {
         <div>
           <h2 className="text-sm font-semibold text-white">Làm đẹp chân dung</h2>
           <p className="text-[11px] text-slate-400">
-            Tự động nhận diện vùng da, giữ nguyên nét mắt & môi
+            Nhận diện khuôn mặt MediaPipe 468 điểm mốc
           </p>
         </div>
         {hasAnyBeauty && (
@@ -44,6 +91,43 @@ export const BeautyPanel: React.FC = () => {
             <span>Đặt lại</span>
           </button>
         )}
+      </div>
+
+      {/* Trạng thái nhận diện khuôn mặt MediaPipe */}
+      <div className="px-3 py-2 rounded-xl bg-[#1e212b] border border-white/10 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 text-[11px]">
+          {scanning ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin shrink-0" />
+              <span className="text-indigo-200 truncate">Đang quét khuôn mặt...</span>
+            </>
+          ) : faceCount && faceCount > 0 ? (
+            <>
+              <ScanFace className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="text-emerald-200 truncate">
+                Đã nhận diện {faceCount} khuôn mặt
+              </span>
+            </>
+          ) : (
+            <>
+              <ScanFace className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="text-slate-300 truncate">
+                {scanError
+                  ? 'Đang dùng chế độ nhận da tự động'
+                  : 'Không thấy khuôn mặt · dùng chế độ tông da'}
+              </span>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          disabled={scanning}
+          onClick={() => runFaceScan(true)}
+          title="Quét lại khuôn mặt"
+          className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer disabled:opacity-40 shrink-0"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       {/* Nút Auto Làm đẹp 1 chạm nổi bật */}
@@ -86,7 +170,7 @@ export const BeautyPanel: React.FC = () => {
         </div>
 
         <SliderRow
-          label="Mịn da (giữ nét mắt/môi)"
+          label="Mịn da (chỉ trên da mặt)"
           value={b.skinSmooth}
           min={0}
           max={100}
@@ -149,11 +233,48 @@ export const BeautyPanel: React.FC = () => {
             setBeauty({ eyeWhiten: v });
           }}
         />
-      </div>
 
-      <p className="text-[11px] text-slate-400 leading-relaxed bg-[#1e212b]/70 p-2.5 rounded-xl border border-white/6">
-        Mẹo: Bật nút <strong className="text-slate-200">So sánh</strong> ở thanh trên cùng để kéo qua lại xem sự khác biệt của làn da trước & sau khi làm đẹp.
-      </p>
+        {/* Son môi tự nhiên (Lip Tint - cần MediaPipe nhận diện được mặt) */}
+        <div className="pt-2 border-t border-white/8 space-y-2.5">
+          <SliderRow
+            label="Son môi tự nhiên (Lip Tint)"
+            value={b.lipTint}
+            min={0}
+            max={100}
+            unit="%"
+            onCommit={commitHistory}
+            onChange={(v) => {
+              setActiveAutoId(null);
+              setBeauty({ lipTint: v });
+            }}
+          />
+          <div className="flex items-center gap-2">
+            {LIP_COLOR_SWATCHES.map((swatch) => (
+              <button
+                key={swatch.hex}
+                type="button"
+                title={swatch.label}
+                onClick={() => {
+                  setActiveAutoId(null);
+                  setBeauty(
+                    {
+                      lipColor: swatch.hex,
+                      lipTint: b.lipTint === 0 ? 25 : b.lipTint,
+                    },
+                    true
+                  );
+                }}
+                className={`w-6 h-6 rounded-full border transition cursor-pointer ${
+                  b.lipColor.toLowerCase() === swatch.hex
+                    ? 'border-white scale-110 ring-2 ring-pink-400'
+                    : 'border-white/25 hover:scale-105'
+                }`}
+                style={{ backgroundColor: swatch.hex }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

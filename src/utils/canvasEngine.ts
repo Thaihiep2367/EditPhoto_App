@@ -1,4 +1,5 @@
 import { InpaintStroke } from './aiTools';
+import { getCachedFaceMask } from './faceLandmarker';
 import { preloadLutImage } from './lut3d';
 import { renderImageWithWebGL } from './webglColorEngine';
 import {
@@ -409,13 +410,15 @@ export function renderComposition(
           }
         }
 
-        // Ưu tiên WebGL GPU (nhanh, hỗ trợ đầy đủ HSL 8 màu, Tone Curve, 3D LUT, Highlights/Shadows/Clarity/Dehaze)
+        // Ưu tiên WebGL GPU (nhanh, hỗ trợ đầy đủ HSL 8 màu, Tone Curve, 3D LUT, Face Mask MediaPipe)
+        const faceMask = getCachedFaceMask(layer.customSrc ?? image.src)?.canvas ?? null;
         const glCanvas = renderImageWithWebGL(
           baseImg,
           sceneW,
           sceneH,
           adjustments,
-          options?.onOverlayLoaded
+          options?.onOverlayLoaded,
+          faceMask
         );
         if (glCanvas) {
           lctx.save();

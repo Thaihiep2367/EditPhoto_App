@@ -29,6 +29,8 @@ precision mediump float;
 uniform sampler2D u_image;
 uniform sampler2D u_curveLut;
 uniform sampler2D u_lut3d;
+uniform sampler2D u_faceMask;
+uniform float u_hasFaceMask;
 uniform float u_hasLut;
 uniform float u_lutSize;
 uniform float u_lutIntensity;
@@ -67,6 +69,8 @@ uniform float u_skinBrighten;
 uniform float u_skinRosy;
 uniform float u_eyeWhiten;
 uniform float u_blemishSoft;
+uniform float u_lipTint;
+uniform vec3 u_lipColor;
 
 varying vec2 v_texCoord;
 
@@ -180,10 +184,13 @@ void main() {
   vec4 tex = texture2D(u_image, v_texCoord);
   vec3 c = tex.rgb;
 
-  // 0. Làm đẹp chân dung (chạy đầu tiên trên ảnh gốc để nhận diện vùng da chính xác nhất)
-  float hasBeauty = u_skinSmooth + u_skinBrighten + u_skinRosy + u_eyeWhiten + u_blemishSoft;
+  // 0. Làm đẹp chân dung (ưu tiên Face Mask 3 kênh từ MediaPipe, tự fallback về YCbCr nếu không có khuôn mặt)
+  float hasBeauty = u_skinSmooth + u_skinBrighten + u_skinRosy + u_eyeWhiten + u_blemishSoft + u_lipTint;
   if (hasBeauty > 0.001) {
-    float skin = computeSkinMask(c);
+    float ycbcrSkin = computeSkinMask(c);
+    vec3 fMask = u_hasFaceMask > 0.5 ? texture2D(u_faceMask, v_texCoord).rgb : vec3(0.0);
+    // Nếu có Face Mask từ MediaPipe: chỉ áp làm đẹp lên đúng khuôn mặt (R), không lem ra gỗ/tường!
+    float skin = u_hasFaceMask > 0.5 ? fMask.r * (0.4 + 0.6 * ycbcrSkin) : ycbcrSkin;
 
     // Mịn da bảo vệ biên cạnh (giữ nguyên mắt, lông mày, môi)
     if (u_skinSmooth > 0.001 && skin > 0.01) {
@@ -214,14 +221,22 @@ void main() {
       c = mix(c, clamp(rosy, 0.0, 1.0), skin * 0.85);
     }
 
-    // Sáng mắt & Trắng răng (tăng độ trong vùng sáng ít bão hòa + sắc nét chi tiết không phải da mịn)
+    // Son môi tự nhiên (chỉ áp khi MediaPipe nhận diện được vùng môi - kênh G)
+    if (u_lipTint > 0.001 && u_hasFaceMask > 0.5 && fMask.g > 0.01) {
+      vec3 tintedLip = mix(c * (0.55 + u_lipColor * 0.95), u_lipColor, 0.32);
+      c = mix(c, clamp(tintedLip, 0.0, 1.0), fMask.g * u_lipTint * 0.65);
+    }
+
+    // Sáng mắt & Trắng răng (ưu tiên vùng mắt B từ MediaPipe nếu có)
     if (u_eyeWhiten > 0.001) {
       float maxC = max(c.r, max(c.g, c.b));
       float minC = min(c.r, min(c.g, c.b));
       float satLow = 1.0 - smoothstep(0.12, 0.36, maxC - minC);
-      float brightArea = smoothstep(0.45, 0.88, maxC);
-      float whitenMask = satLow * brightArea * (1.0 - skin * 0.6);
-      c = mix(c, vec3(min(1.0, maxC + u_eyeWhiten * 0.1)), whitenMask * u_eyeWhiten * 0.55);
+      float brightArea = smoothstep(0.4, 0.88, maxC);
+      float whitenMask = u_hasFaceMask > 0.5
+        ? max(fMask.b * brightArea, satLow * brightArea * (1.0 - skin) * 0.45)
+        : satLow * brightArea * (1.0 - skin * 0.6);
+      c = mix(c, vec3(min(1.0, maxC + u_eyeWhiten * 0.12)), whitenMask * u_eyeWhiten * 0.58);
     }
 
     c = clamp(c, 0.0, 1.0);
@@ -398,6 +413,7 @@ interface WebGLRendererState {
   imageTexture: WebGLTexture;
   lutTexture: WebGLTexture;
   lut3dTexture: WebGLTexture;
+  faceMaskTexture: WebGLTexture;
   uniforms: Record<string, WebGLUniformLocation | null>;
 }
 
@@ -500,25 +516,30 @@ function getWebGLRenderer(): WebGLRendererState | null {
     const imageTexture = createTex();
     const lutTexture = createTex();
     const lut3dTexture = createTex();
+    const faceMaskTexture = createTex();
 
-    // Khởi tạo 1 pixel mặc định cho lut3dTexture để tránh warning WebGL khi chưa chọn LUT
-    gl.bindTexture(gl.TEXTURE_2D, lut3dTexture);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      1,
-      1,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      new Uint8Array([0, 0, 0, 255])
-    );
+    // Khởi tạo 1 pixel mặc định cho lut3dTexture và faceMaskTexture để tránh warning WebGL
+    for (const tex of [lut3dTexture, faceMaskTexture]) {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        1,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array([0, 0, 0, 255])
+      );
+    }
 
     const uniformNames = [
       'u_image',
       'u_curveLut',
       'u_lut3d',
+      'u_faceMask',
+      'u_hasFaceMask',
       'u_hasLut',
       'u_lutSize',
       'u_lutIntensity',
@@ -553,6 +574,8 @@ function getWebGLRenderer(): WebGLRendererState | null {
       'u_skinRosy',
       'u_eyeWhiten',
       'u_blemishSoft',
+      'u_lipTint',
+      'u_lipColor',
     ];
 
     const uniforms: Record<string, WebGLUniformLocation | null> = {};
@@ -560,7 +583,16 @@ function getWebGLRenderer(): WebGLRendererState | null {
       uniforms[name] = gl.getUniformLocation(program, name);
     }
 
-    cachedRenderer = { canvas, gl, program, imageTexture, lutTexture, lut3dTexture, uniforms };
+    cachedRenderer = {
+      canvas,
+      gl,
+      program,
+      imageTexture,
+      lutTexture,
+      lut3dTexture,
+      faceMaskTexture,
+      uniforms,
+    };
     return cachedRenderer;
   } catch (err) {
     console.warn('WebGL init failed, falling back to Canvas 2D:', err);
@@ -578,12 +610,22 @@ export function renderImageWithWebGL(
   width: number,
   height: number,
   adj: Adjustments,
-  onLutLoaded?: () => void
+  onLutLoaded?: () => void,
+  faceMaskCanvas?: HTMLCanvasElement | null
 ): HTMLCanvasElement | null {
   const r = getWebGLRenderer();
   if (!r) return null;
 
-  const { canvas, gl, program, imageTexture, lutTexture, lut3dTexture, uniforms } = r;
+  const {
+    canvas,
+    gl,
+    program,
+    imageTexture,
+    lutTexture,
+    lut3dTexture,
+    faceMaskTexture,
+    uniforms,
+  } = r;
 
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
@@ -638,6 +680,17 @@ export function renderImageWithWebGL(
   gl.uniform1f(uniforms.u_lutSize, lutSize);
   gl.uniform1f(uniforms.u_lutIntensity, (adj.lutIntensity ?? 100) / 100);
 
+  // Nạp Face Mask 3 kênh (MediaPipe) lên texture unit 3 nếu có
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D, faceMaskTexture);
+  if (faceMaskCanvas) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, faceMaskCanvas);
+    gl.uniform1f(uniforms.u_hasFaceMask, 1);
+  } else {
+    gl.uniform1f(uniforms.u_hasFaceMask, 0);
+  }
+  gl.uniform1i(uniforms.u_faceMask, 3);
+
   gl.uniform2f(uniforms.u_texelSize, 1 / width, 1 / height);
   gl.uniform1f(uniforms.u_exposure, adj.exposure / 100);
   gl.uniform1f(uniforms.u_brightness, adj.brightness / 100);
@@ -686,6 +739,9 @@ export function renderImageWithWebGL(
   gl.uniform1f(uniforms.u_skinRosy, (b?.skinRosy ?? 0) / 100);
   gl.uniform1f(uniforms.u_eyeWhiten, (b?.eyeWhiten ?? 0) / 100);
   gl.uniform1f(uniforms.u_blemishSoft, (b?.blemishSoft ?? 0) / 100);
+  gl.uniform1f(uniforms.u_lipTint, (b?.lipTint ?? 0) / 100);
+  const [lr, lg, lb] = hexToRgbNorm(b?.lipColor || '#d94668');
+  gl.uniform3f(uniforms.u_lipColor, lr, lg, lb);
 
   gl.drawArrays(gl.TRIANGLES, 0, 6);
   return canvas;

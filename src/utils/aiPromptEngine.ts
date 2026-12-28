@@ -100,6 +100,7 @@ function clamp(n: unknown, min: number, max: number, fallback = 0): number {
 export interface AiColorEditResult {
   adjustments: Adjustments;
   summary: string;
+  remainingQuota?: number | null;
 }
 
 const HSL_KEYS: HslColorKey[] = [
@@ -205,6 +206,11 @@ export function parseAiAdjustmentsJson(
       skinRosy: clamp(rb.skinRosy, 0, 100, 0),
       eyeWhiten: clamp(rb.eyeWhiten, 0, 100, 0),
       blemishSoft: clamp(rb.blemishSoft, 0, 100, 0),
+      lipTint: clamp(rb.lipTint, 0, 100, 0),
+      lipColor:
+        typeof rb.lipColor === 'string' && /^#[0-9a-f]{6}$/i.test(rb.lipColor)
+          ? rb.lipColor
+          : '#d94668',
     };
   }
 
@@ -323,9 +329,18 @@ Lưu ý: Chỉ chỉnh thông số vừa phải, thẩm mỹ tự nhiên, tránh
 
   if (!res.ok) {
     const errJson = await res.json().catch(() => null);
-    const msg = errJson?.error?.message || `Lỗi Gemini API (${res.status})`;
+    const msg =
+      errJson?.error?.message ||
+      (typeof errJson?.error === 'string' ? errJson.error : null) ||
+      `Lỗi Gemini API (${res.status})`;
     throw new Error(msg);
   }
+
+  const remainingHeader = res.headers.get('X-RateLimit-Remaining');
+  const remainingQuota =
+    remainingHeader !== null && Number.isFinite(Number(remainingHeader))
+      ? Number(remainingHeader)
+      : null;
 
   const data = await res.json();
   const text: string =
@@ -337,7 +352,8 @@ Lưu ý: Chỉ chỉnh thông số vừa phải, thẩm mỹ tự nhiên, tránh
     throw new Error('Gemini không trả về nội dung. Vui lòng thử lại với câu lệnh rõ hơn.');
   }
 
-  return parseAiAdjustmentsJson(text);
+  const parsed = parseAiAdjustmentsJson(text);
+  return { ...parsed, remainingQuota };
 }
 
 /**
@@ -348,7 +364,7 @@ export async function runGeminiImageEdit(
   imageSrc: string,
   userPrompt: string,
   model = DEFAULT_IMAGE_MODEL
-): Promise<{ dataUrl: string; summary: string }> {
+): Promise<{ dataUrl: string; summary: string; remainingQuota?: number | null }> {
   const { base64, mimeType } = await prepareImageBase64(imageSrc, 1280);
   const payload = {
     contents: [
@@ -376,9 +392,18 @@ export async function runGeminiImageEdit(
 
   if (!res.ok) {
     const errJson = await res.json().catch(() => null);
-    const msg = errJson?.error?.message || `Lỗi Gemini Image API (${res.status})`;
+    const msg =
+      errJson?.error?.message ||
+      (typeof errJson?.error === 'string' ? errJson.error : null) ||
+      `Lỗi Gemini Image API (${res.status})`;
     throw new Error(msg);
   }
+
+  const remainingHeader = res.headers.get('X-RateLimit-Remaining');
+  const remainingQuota =
+    remainingHeader !== null && Number.isFinite(Number(remainingHeader))
+      ? Number(remainingHeader)
+      : null;
 
   const data = await res.json();
   const parts: Array<{
@@ -412,5 +437,6 @@ export async function runGeminiImageEdit(
   return {
     dataUrl: outDataUrl,
     summary: outText.trim() || 'AI đã chỉnh sửa ảnh trực tiếp theo câu lệnh của bạn!',
+    remainingQuota,
   };
 }

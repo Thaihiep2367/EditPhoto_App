@@ -170,6 +170,7 @@ interface EditorStore {
   compareSplit: number; // 0..100 (vị trí thanh kéo so sánh trước/sau)
   showExportModal: boolean;
   showBatchModal: boolean;
+  faceMaskVersion: number;
 
   // Dữ liệu chỉnh sửa
   adjustments: Adjustments;
@@ -204,6 +205,7 @@ interface EditorStore {
   setCompareSplit: (val: number) => void;
   setShowExportModal: (val: boolean) => void;
   setShowBatchModal: (val: boolean) => void;
+  bumpFaceMaskVersion: () => void;
 
   // Chỉnh màu & Bộ lọc
   setAdjustment: <K extends keyof Adjustments>(key: K, value: Adjustments[K]) => void;
@@ -296,6 +298,7 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     compareSplit: 50,
     showExportModal: false,
     showBatchModal: false,
+    faceMaskVersion: 0,
 
     adjustments: createDefaultAdjustments(),
     copiedAdjustments: null,
@@ -386,6 +389,7 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     setCompareSplit: (val) => set({ compareSplit: Math.min(98, Math.max(2, val)) }),
     setShowExportModal: (val) => set({ showExportModal: val }),
     setShowBatchModal: (val) => set({ showBatchModal: val }),
+    bumpFaceMaskVersion: () => set((s) => ({ faceMaskVersion: s.faceMaskVersion + 1 })),
 
     setAdjustment: (key, value) =>
       set((s) => ({

@@ -31,6 +31,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage })
     zoom,
     isComparing,
     compareSplit,
+    faceMaskVersion,
     setZoom,
     setCompareSplit,
     setCrop,
@@ -156,6 +157,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({ sourceImage })
     draftInpaintStroke,
     activeLayer,
     overlayTick,
+    faceMaskVersion,
   ]);
 
   // Kéo thanh chia so sánh Trước/Sau

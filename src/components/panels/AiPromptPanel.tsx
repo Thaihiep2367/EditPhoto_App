@@ -68,6 +68,7 @@ export const AiPromptPanel: React.FC = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [resultText, setResultText] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [remainingQuota, setRemainingQuota] = useState<number | null>(null);
 
   const handleFetchModels = async () => {
     if (!apiKey.trim()) return;
@@ -105,13 +106,15 @@ export const AiPromptPanel: React.FC = () => {
 
     try {
       if (mode === 'color') {
-        // Nếu có API Key cá nhân hoặc Cloudflare server key -> chạy Gemini; nếu không -> chạy AI cục bộ tức thì!
         const geminiRes = await runGeminiColorEdit(
           apiKey,
           currentWorkingSrc,
           prompt,
           colorModel
         );
+        if (geminiRes?.remainingQuota !== undefined && geminiRes.remainingQuota !== null) {
+          setRemainingQuota(geminiRes.remainingQuota);
+        }
         const finalRes = geminiRes ?? runLocalPromptEdit(prompt, adjustments);
         applyAdjustmentsBatch(finalRes.adjustments);
         setResultText(finalRes.summary);
@@ -122,6 +125,9 @@ export const AiPromptPanel: React.FC = () => {
           prompt,
           imageModel
         );
+        if (res.remainingQuota !== undefined && res.remainingQuota !== null) {
+          setRemainingQuota(res.remainingQuota);
+        }
         await preloadOverlayImage(res.dataUrl);
         applyAiResultToBaseImage(res.dataUrl);
         setResultText(res.summary);
@@ -293,8 +299,13 @@ export const AiPromptPanel: React.FC = () => {
 
       <p className="text-[11px] text-slate-400 leading-relaxed">
         {mode === 'color'
-          ? 'AI phân tích ảnh rồi tự kéo thanh ánh sáng, HSL 8 màu & Làm đẹp (nhanh ~2s, không phá ảnh gốc, vẫn chỉnh tay lại được).'
-          : 'AI tạo lại trực tiếp nội dung ảnh theo mô tả (đổi nền, đổi trời, xóa người, thêm phụ kiện...). Nhấn Ctrl + Z để hoàn tác.'}
+          ? 'Nhập yêu cầu chỉnh màu & làm đẹp: tự chạy Gemini AI nếu có key, hoặc Chỉnh nhanh theo từ khóa tức thì khi không có key.'
+          : 'AI tạo lại trực tiếp nội dung ảnh theo mô tả (đổi nền, đổi trời, xóa người...). Nhấn Ctrl + Z để hoàn tác.'}
+        {remainingQuota !== null && (
+          <span className="block mt-1 text-indigo-300 font-medium">
+            Lượt AI server còn lại hôm nay: {remainingQuota} lượt
+          </span>
+        )}
       </p>
 
       {/* Ô nhập câu lệnh */}

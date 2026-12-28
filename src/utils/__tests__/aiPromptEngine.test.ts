@@ -40,6 +40,6 @@ describe('parseAiAdjustmentsJson', () => {
     expect(res.adjustments.temperature).toBeGreaterThan(20);
     expect(res.adjustments.vignette).toBeGreaterThan(20);
     expect(res.adjustments.beauty.skinSmooth).toBeGreaterThan(20);
-    expect(res.summary).toContain('AI cục bộ');
+    expect(res.summary).toContain('Chỉnh nhanh theo từ khóa');
   });
 });

@@ -19,5 +19,12 @@ npm run dev
 ## Kiểm thử & Build
 ```bash
 npm test
+npm run test:e2e
 npm run build
 ```
+
+## Bật Proxy Gemini AI an toàn trên Cloudflare Pages (Tùy chọn)
+1. Trong Cloudflare Dashboard → **Workers & Pages → KV**, tạo một KV Namespace (ví dụ `lumina-rate-limit`).
+2. Vào dự án `EditPhoto_App` → **Settings → Bindings** → thêm KV Namespace với tên biến `AI_RATE_LIMIT`.
+3. Vào **Settings → Variables and Secrets** → thêm `GEMINI_API_KEY` (Secret) và tùy chọn `DAILY_LIMIT` (mặc định `20` lượt/IP/ngày) → Redeploy.
+
