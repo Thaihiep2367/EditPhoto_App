@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAiAdjustmentsJson } from '../aiPromptEngine';
+import { runLocalPromptEdit } from '../localPromptEngine';
 
 describe('parseAiAdjustmentsJson', () => {
   it('phân tích JSON bọc trong markdown code fence và giới hạn giá trị an toàn', () => {
@@ -32,5 +33,13 @@ describe('parseAiAdjustmentsJson', () => {
 
   it('ném lỗi rõ ràng khi phản hồi không chứa JSON hợp lệ', () => {
     expect(() => parseAiAdjustmentsJson('Xin lỗi, tôi không hiểu')).toThrow();
+  });
+
+  it('runLocalPromptEdit hiểu câu lệnh tiếng Việt mà không cần API Key', () => {
+    const res = runLocalPromptEdit('Chỉnh màu hoàng hôn Đà Lạt ấm áp, mịn da nhẹ và tối 4 góc');
+    expect(res.adjustments.temperature).toBeGreaterThan(20);
+    expect(res.adjustments.vignette).toBeGreaterThan(20);
+    expect(res.adjustments.beauty.skinSmooth).toBeGreaterThan(20);
+    expect(res.summary).toContain('AI cục bộ');
   });
 });

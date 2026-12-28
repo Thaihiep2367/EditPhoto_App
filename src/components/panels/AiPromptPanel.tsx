@@ -24,6 +24,7 @@ import {
   saveModels,
 } from '../../utils/aiPromptEngine';
 import { preloadOverlayImage } from '../../utils/canvasEngine';
+import { runLocalPromptEdit } from '../../utils/localPromptEngine';
 
 type PromptMode = 'color' | 'image';
 
@@ -46,6 +47,7 @@ const IMAGE_SUGGESTIONS = [
 export const AiPromptPanel: React.FC = () => {
   const {
     imageSrc,
+    adjustments,
     layers,
     applyAdjustmentsBatch,
     applyAiResultToBaseImage,
@@ -94,27 +96,25 @@ export const AiPromptPanel: React.FC = () => {
 
   const handleRun = async () => {
     if (!currentWorkingSrc || !prompt.trim() || isRunning) return;
-    if (!apiKey.trim()) {
-      setErrorText('Vui lòng nhập Gemini API Key ở bên trên trước khi chạy.');
-      return;
-    }
 
     setIsRunning(true);
     setErrorText(null);
     setResultText(null);
-    saveGeminiKey(apiKey);
+    if (apiKey.trim()) saveGeminiKey(apiKey);
     saveModels(colorModel, imageModel);
 
     try {
       if (mode === 'color') {
-        const res = await runGeminiColorEdit(
+        // Nếu có API Key cá nhân hoặc Cloudflare server key -> chạy Gemini; nếu không -> chạy AI cục bộ tức thì!
+        const geminiRes = await runGeminiColorEdit(
           apiKey,
           currentWorkingSrc,
           prompt,
           colorModel
         );
-        applyAdjustmentsBatch(res.adjustments);
-        setResultText(res.summary);
+        const finalRes = geminiRes ?? runLocalPromptEdit(prompt, adjustments);
+        applyAdjustmentsBatch(finalRes.adjustments);
+        setResultText(finalRes.summary);
       } else {
         const res = await runGeminiImageEdit(
           apiKey,
@@ -128,11 +128,18 @@ export const AiPromptPanel: React.FC = () => {
       }
     } catch (err) {
       console.error(err);
-      setErrorText(
-        err instanceof Error
-          ? err.message
-          : 'Không gọi được Gemini API. Hãy kiểm tra lại API Key hoặc mạng.'
-      );
+      if (mode === 'color') {
+        // Nếu gọi Gemini lỗi (hết quota/mất mạng), tự dự phòng bằng AI cục bộ để người dùng vẫn chỉnh được ngay
+        const fallback = runLocalPromptEdit(prompt, adjustments);
+        applyAdjustmentsBatch(fallback.adjustments);
+        setResultText(fallback.summary);
+      } else {
+        setErrorText(
+          err instanceof Error
+            ? err.message
+            : 'Không gọi được Gemini API. Hãy kiểm tra lại cài đặt hoặc mạng.'
+        );
+      }
     } finally {
       setIsRunning(false);
     }
@@ -149,13 +156,13 @@ export const AiPromptPanel: React.FC = () => {
             <span>AI Chỉnh ảnh theo lệnh</span>
           </h2>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Nhập yêu cầu bằng tiếng Việt · chạy qua Gemini API Key của bạn
+            Gõ yêu cầu tiếng Việt là chạy ngay — không cần đăng nhập hay API Key
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
-          title="Cài đặt tên model Gemini"
+          title="Tùy chọn nâng cao: nhập Gemini API Key riêng & chọn model"
           className={`p-1.5 rounded-lg border transition cursor-pointer ${
             showAdvanced
               ? 'bg-indigo-500/20 border-indigo-400 text-indigo-200'
@@ -166,44 +173,41 @@ export const AiPromptPanel: React.FC = () => {
         </button>
       </div>
 
-      {/* Ô nhập Gemini API Key */}
-      <div className="p-3 rounded-xl bg-[#1e212b] border border-white/10 space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-[11px] font-medium text-slate-200 flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-            <span>Gemini API Key</span>
-          </label>
-          <a
-            href="https://aistudio.google.com/apikey"
-            target="_blank"
-            rel="noreferrer"
-            className="text-[10.5px] text-indigo-400 hover:text-indigo-300 underline"
-          >
-            Lấy key miễn phí
-          </a>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <input
-            type={showKey ? 'text' : 'password'}
-            value={apiKey}
-            onChange={(e) => handleKeyChange(e.target.value)}
-            placeholder="AIzaSy..."
-            className="flex-1 min-w-0 rounded-lg bg-[#12141c] border border-white/12 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
-          />
-          <button
-            type="button"
-            onClick={() => setShowKey((v) => !v)}
-            title={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
-            className="p-1.5 rounded-lg bg-[#12141c] border border-white/12 text-slate-400 hover:text-white cursor-pointer"
-          >
-            {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-        <p className="text-[10px] text-slate-500">
-          Key chỉ lưu trên trình duyệt máy bạn, gọi thẳng tới Google Gemini.
-        </p>
+      {/* Cài đặt Gemini API Key (Ẩn mặc định — chỉ mở khi người dùng nhấn bánh răng) */}
+      {showAdvanced && (
+        <div className="p-3 rounded-xl bg-[#1e212b] border border-white/10 space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-medium text-slate-200 flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+              <span>Gemini API Key (Tùy chọn)</span>
+            </label>
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[10.5px] text-indigo-400 hover:text-indigo-300 underline"
+            >
+              Lấy key miễn phí
+            </a>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <input
+              type={showKey ? 'text' : 'password'}
+              value={apiKey}
+              onChange={(e) => handleKeyChange(e.target.value)}
+              placeholder="Để trống nếu dùng AI cục bộ hoặc Key server"
+              className="flex-1 min-w-0 rounded-lg bg-[#12141c] border border-white/12 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-400"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey((v) => !v)}
+              title={showKey ? 'Ẩn API Key' : 'Hiện API Key'}
+              className="p-1.5 rounded-lg bg-[#12141c] border border-white/12 text-slate-400 hover:text-white cursor-pointer"
+            >
+              {showKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            </button>
+          </div>
 
-        {showAdvanced && (
           <div className="pt-2 mt-2 border-t border-white/8 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-medium text-slate-300">Cấu hình Model</span>
@@ -250,8 +254,8 @@ export const AiPromptPanel: React.FC = () => {
               </datalist>
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Chọn 2 chế độ chỉnh bằng câu lệnh */}
       <div className="grid grid-cols-2 gap-1.5 bg-[#12141c] p-1 rounded-xl border border-white/8">

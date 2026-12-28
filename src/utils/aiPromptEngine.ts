@@ -216,19 +216,46 @@ export function parseAiAdjustmentsJson(
   return { adjustments: base, summary };
 }
 
+async function callGeminiGenerateContent(
+  apiKey: string,
+  model: string,
+  payload: unknown
+): Promise<Response | null> {
+  if (apiKey.trim()) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim())}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    return fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  // Không có key người dùng -> thử gọi Cloudflare Pages Function ẩn key (/api/ai-prompt)
+  try {
+    const proxyRes = await fetch('/api/ai-prompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: model.trim(), payload }),
+    });
+    if (proxyRes.status === 404 || proxyRes.status === 503) {
+      return null; // chưa cấu hình key phía server -> fallback AI cục bộ
+    }
+    return proxyRes;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Chế độ 1: AI phân tích ảnh + câu lệnh và trả về bộ thông số chỉnh màu & làm đẹp không phá gốc
+ * Trả về null nếu không có cả key cá nhân lẫn key server (để caller dùng AI cục bộ không cần key).
  */
 export async function runGeminiColorEdit(
   apiKey: string,
   imageSrc: string,
   userPrompt: string,
   model = DEFAULT_COLOR_MODEL
-): Promise<AiColorEditResult> {
-  if (!apiKey.trim()) {
-    throw new Error('Vui lòng nhập Gemini API Key trước khi chạy.');
-  }
-
+): Promise<AiColorEditResult | null> {
   const { base64, mimeType } = await prepareImageBase64(imageSrc, 768);
 
   const systemInstruction = `Bạn là chuyên gia chỉnh màu ảnh Lightroom & retouch chân dung.
@@ -275,27 +302,24 @@ Hãy phân tích bức ảnh được gửi kèm và yêu cầu của người d
 }
 Lưu ý: Chỉ chỉnh thông số vừa phải, thẩm mỹ tự nhiên, tránh cháy sáng hoặc bệt màu. Nếu ảnh có người và người dùng yêu cầu làm đẹp, hãy bật beauty phù hợp.`;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim())}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: `${systemInstruction}\n\nYêu cầu của người dùng: "${userPrompt.trim()}"` },
-            { inlineData: { mimeType, data: base64 } },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.35,
-        responseMimeType: 'application/json',
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: `${systemInstruction}\n\nYêu cầu của người dùng: "${userPrompt.trim()}"` },
+          { inlineData: { mimeType, data: base64 } },
+        ],
       },
-    }),
-  });
+    ],
+    generationConfig: {
+      temperature: 0.35,
+      responseMimeType: 'application/json',
+    },
+  };
+
+  const res = await callGeminiGenerateContent(apiKey, model, payload);
+  if (!res) return null;
 
   if (!res.ok) {
     const errJson = await res.json().catch(() => null);
@@ -325,33 +349,30 @@ export async function runGeminiImageEdit(
   userPrompt: string,
   model = DEFAULT_IMAGE_MODEL
 ): Promise<{ dataUrl: string; summary: string }> {
-  if (!apiKey.trim()) {
-    throw new Error('Vui lòng nhập Gemini API Key trước khi chạy.');
-  }
-
   const { base64, mimeType } = await prepareImageBase64(imageSrc, 1280);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model.trim())}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: `Edit the attached photo naturally and realistically according to this instruction (keep original subject identity, lighting consistency, and framing unless asked to change): ${userPrompt.trim()}`,
-            },
-            { inlineData: { mimeType, data: base64 } },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseModalities: ['TEXT', 'IMAGE'],
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Edit the attached photo naturally and realistically according to this instruction (keep original subject identity, lighting consistency, and framing unless asked to change): ${userPrompt.trim()}`,
+          },
+          { inlineData: { mimeType, data: base64 } },
+        ],
       },
-    }),
-  });
+    ],
+    generationConfig: {
+      responseModalities: ['TEXT', 'IMAGE'],
+    },
+  };
+
+  const res = await callGeminiGenerateContent(apiKey, model, payload);
+  if (!res) {
+    throw new Error(
+      'Chế độ "Sửa nội dung ảnh" cần Gemini API Key (bấm biểu tượng bánh răng góc trên để nhập, hoặc cấu hình GEMINI_API_KEY trên Cloudflare). Chế độ "Chỉnh màu & Da" dùng được ngay không cần Key!'
+    );
+  }
 
   if (!res.ok) {
     const errJson = await res.json().catch(() => null);
