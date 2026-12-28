@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Bot,
   Crop,
   Eclipse,
   Layers,
@@ -40,6 +41,13 @@ const TOOLS: ToolItem[] = [
     label: 'Làm đẹp',
     hint: 'Auto làm đẹp 1 chạm: mịn da, sáng da, hồng hào, giảm quầng thâm',
     icon: Smile,
+  },
+  {
+    id: 'prompt',
+    label: 'AI Lệnh',
+    hint: 'Chỉnh ảnh tự động bằng câu lệnh tiếng Việt qua Gemini API Key',
+    icon: Bot,
+    badge: 'New',
   },
   {
     id: 'crop',

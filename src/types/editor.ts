@@ -2,6 +2,7 @@ export type ToolId =
   | 'adjust'
   | 'filters'
   | 'beauty'
+  | 'prompt'
   | 'crop'
   | 'brush'
   | 'shapes'

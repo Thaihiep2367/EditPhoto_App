@@ -207,6 +207,7 @@ interface EditorStore {
 
   // Chỉnh màu & Bộ lọc
   setAdjustment: <K extends keyof Adjustments>(key: K, value: Adjustments[K]) => void;
+  applyAdjustmentsBatch: (next: Adjustments) => void;
   copyAdjustments: () => void;
   pasteAdjustments: () => void;
   saveCurrentAsPreset: (name: string) => FilterPreset;
@@ -391,6 +392,14 @@ export const useEditorStore = create<EditorStore>((set, get) => {
         adjustments: { ...s.adjustments, [key]: value },
         activePresetId: 'custom',
       })),
+
+    applyAdjustmentsBatch: (next) =>
+      set({
+        past: pushHistory(),
+        future: [],
+        adjustments: cloneAdjustments(next),
+        activePresetId: 'custom',
+      }),
 
     copyAdjustments: () =>
       set((s) => ({

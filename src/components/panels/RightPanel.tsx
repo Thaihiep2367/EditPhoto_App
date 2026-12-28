@@ -43,6 +43,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { BlendMode, ShapeKind } from '../../types/editor';
 import { AdjustPanel } from './AdjustPanel';
 import { AiPanel } from './AiPanel';
+import { AiPromptPanel } from './AiPromptPanel';
 import { BeautyPanel } from './BeautyPanel';
 import { FiltersPanel } from './FiltersPanel';
 import { SliderRow } from './SliderRow';
@@ -189,6 +190,9 @@ export const RightPanel: React.FC<RightPanelProps> = ({
 
         {/* 2b. LÀM ĐẸP CHÂN DUNG (AUTO + TINH CHỈNH) */}
         {activeTool === 'beauty' && <BeautyPanel />}
+
+        {/* 2c. AI CHỈNH ẢNH BẰNG CÂU LỆNH QUA API KEY */}
+        {activeTool === 'prompt' && <AiPromptPanel />}
 
         {/* 3. CẮT & XOAY */}
         {activeTool === 'crop' && (
