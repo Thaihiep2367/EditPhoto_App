@@ -5,8 +5,10 @@ const API_KEY_STORAGE = 'lumina-gemini-api-key';
 const COLOR_MODEL_STORAGE = 'lumina-gemini-color-model';
 const IMAGE_MODEL_STORAGE = 'lumina-gemini-image-model';
 
-export const DEFAULT_COLOR_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_COLOR_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_IMAGE_MODEL = 'gemini-2.5-flash-image';
+
+const DEPRECATED_MODELS = new Set(['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-1.5-pro']);
 
 export function getSavedGeminiKey(): string {
   try {
@@ -26,13 +28,27 @@ export function saveGeminiKey(key: string): void {
 
 export function getSavedModels(): { colorModel: string; imageModel: string } {
   try {
-    return {
-      colorModel: localStorage.getItem(COLOR_MODEL_STORAGE) || DEFAULT_COLOR_MODEL,
-      imageModel: localStorage.getItem(IMAGE_MODEL_STORAGE) || DEFAULT_IMAGE_MODEL,
-    };
+    const savedColor = localStorage.getItem(COLOR_MODEL_STORAGE) || DEFAULT_COLOR_MODEL;
+    const colorModel = DEPRECATED_MODELS.has(savedColor) ? DEFAULT_COLOR_MODEL : savedColor;
+    const imageModel = localStorage.getItem(IMAGE_MODEL_STORAGE) || DEFAULT_IMAGE_MODEL;
+    return { colorModel, imageModel };
   } catch {
     return { colorModel: DEFAULT_COLOR_MODEL, imageModel: DEFAULT_IMAGE_MODEL };
   }
+}
+
+export async function listAvailableGeminiModels(apiKey: string): Promise<string[]> {
+  if (!apiKey.trim()) return [];
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey.trim())}`
+  );
+  if (!res.ok) return [];
+  const data = await res.json();
+  const models: Array<{ name?: string; supportedGenerationMethods?: string[] }> = data?.models ?? [];
+  return models
+    .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+    .map((m) => (m.name || '').replace(/^models\//, ''))
+    .filter((name) => name.includes('gemini'));
 }
 
 export function saveModels(colorModel: string, imageModel: string): void {

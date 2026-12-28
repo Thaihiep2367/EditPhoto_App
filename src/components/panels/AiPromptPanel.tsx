@@ -17,6 +17,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import {
   getSavedGeminiKey,
   getSavedModels,
+  listAvailableGeminiModels,
   runGeminiColorEdit,
   runGeminiImageEdit,
   saveGeminiKey,
@@ -58,11 +59,30 @@ export const AiPromptPanel: React.FC = () => {
   const savedModels = getSavedModels();
   const [colorModel, setColorModel] = useState(savedModels.colorModel);
   const [imageModel, setImageModel] = useState(savedModels.imageModel);
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [loadingModels, setLoadingModels] = useState(false);
 
   const [prompt, setPrompt] = useState('');
   const [isRunning, setIsRunning] = useState(false);
   const [resultText, setResultText] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
+
+  const handleFetchModels = async () => {
+    if (!apiKey.trim()) return;
+    setLoadingModels(true);
+    try {
+      const list = await listAvailableGeminiModels(apiKey);
+      setAvailableModels(list);
+      // Tự động chọn model ảnh nếu tìm thấy model có chữ image
+      const imgMatch = list.find((m) => m.includes('image'));
+      if (imgMatch && !list.includes(imageModel)) {
+        setImageModel(imgMatch);
+        saveModels(colorModel, imgMatch);
+      }
+    } finally {
+      setLoadingModels(false);
+    }
+  };
 
   const baseLayer = layers.find((l) => l.type === 'image');
   const currentWorkingSrc = baseLayer?.customSrc ?? imageSrc;
@@ -185,10 +205,22 @@ export const AiPromptPanel: React.FC = () => {
 
         {showAdvanced && (
           <div className="pt-2 mt-2 border-t border-white/8 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] font-medium text-slate-300">Cấu hình Model</span>
+              <button
+                type="button"
+                disabled={!apiKey.trim() || loadingModels}
+                onClick={handleFetchModels}
+                className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 cursor-pointer disabled:opacity-40"
+              >
+                {loadingModels ? 'Đang tải...' : 'Tải DS model của Key'}
+              </button>
+            </div>
             <div className="space-y-1">
               <label className="text-[10.5px] text-slate-400">Model Chỉnh màu (JSON)</label>
               <input
                 type="text"
+                list="gemini-models-list"
                 value={colorModel}
                 onChange={(e) => {
                   setColorModel(e.target.value);
@@ -201,6 +233,7 @@ export const AiPromptPanel: React.FC = () => {
               <label className="text-[10.5px] text-slate-400">Model Biến đổi ảnh (Image)</label>
               <input
                 type="text"
+                list="gemini-models-list"
                 value={imageModel}
                 onChange={(e) => {
                   setImageModel(e.target.value);
@@ -209,6 +242,13 @@ export const AiPromptPanel: React.FC = () => {
                 className="w-full rounded-lg bg-[#12141c] border border-white/12 px-2.5 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-400"
               />
             </div>
+            {availableModels.length > 0 && (
+              <datalist id="gemini-models-list">
+                {availableModels.map((m) => (
+                  <option key={m} value={m} />
+                ))}
+              </datalist>
+            )}
           </div>
         )}
       </div>
