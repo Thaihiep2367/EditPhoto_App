@@ -6,6 +6,7 @@ import { useEditorStore } from '../../store/useEditorStore';
 import { FilterPreset, PresetCategory } from '../../types/editor';
 import { lut3dToDataUrl, parseCubeLut, preloadLutImage } from '../../utils/lut3d';
 import { exportPresetToXmp, parseLightroomXmp } from '../../utils/xmpParser';
+import { LiveFilterThumb } from './LiveFilterThumb';
 import { SliderRow } from './SliderRow';
 
 export const FiltersPanel: React.FC = () => {
@@ -20,6 +21,8 @@ export const FiltersPanel: React.FC = () => {
   const [newPresetName, setNewPresetName] = useState('');
 
   const {
+    imageSrc,
+    layers,
     adjustments,
     activePresetId,
     presetIntensity,
@@ -37,6 +40,9 @@ export const FiltersPanel: React.FC = () => {
     removeCustomLut,
     commitHistory,
   } = useEditorStore();
+
+  const baseLayer = layers.find((l) => l.type === 'image');
+  const previewSource = baseLayer?.customSrc ?? imageSrc;
 
   const allPresets = [...customPresets, ...FILTER_PRESETS];
   const visiblePresets =
@@ -298,11 +304,14 @@ export const FiltersPanel: React.FC = () => {
                     </button>
                   )}
 
-                  <div
-                    className={`h-8 w-full rounded-lg bg-gradient-to-br ${lut.accent} mb-2 flex items-center justify-center`}
-                  >
-                    <Film className="w-3.5 h-3.5 text-white/85" />
-                  </div>
+                  <LiveFilterThumb
+                    imageSrc={previewSource}
+                    itemId={lut.id}
+                    accent={lut.accent}
+                    lutUrl={lut.url}
+                    lutSize={lut.size}
+                    icon={<Film className="w-3.5 h-3.5 text-white/85" />}
+                  />
                   <div className="text-xs font-semibold text-white leading-tight truncate">
                     {lut.name}
                   </div>
@@ -448,11 +457,13 @@ export const FiltersPanel: React.FC = () => {
                     </div>
                   )}
 
-                  <div
-                    className={`h-9 w-full rounded-lg bg-gradient-to-br ${preset.accent} mb-2 flex items-center justify-center`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-white/85" />
-                  </div>
+                  <LiveFilterThumb
+                    imageSrc={previewSource}
+                    itemId={preset.id}
+                    accent={preset.accent}
+                    presetAdjustments={preset.adjustments}
+                    icon={<Sparkles className="w-3.5 h-3.5 text-white/85" />}
+                  />
                   <div className="text-xs font-semibold text-white leading-tight truncate">
                     {preset.name}
                   </div>
