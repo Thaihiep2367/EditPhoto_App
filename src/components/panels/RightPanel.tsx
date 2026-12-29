@@ -54,6 +54,9 @@ const BeautyPanel = lazy(() =>
 const FiltersPanel = lazy(() =>
   import('./FiltersPanel').then((m) => ({ default: m.FiltersPanel }))
 );
+const FramePanel = lazy(() =>
+  import('./FramePanel').then((m) => ({ default: m.FramePanel }))
+);
 
 interface RightPanelProps {
   mobileOpen?: boolean;
@@ -210,6 +213,13 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         {activeTool === 'prompt' && (
           <Suspense fallback={<div className="text-xs text-slate-400 py-4 text-center">Đang tải AI Lệnh...</div>}>
             <AiPromptPanel />
+          </Suspense>
+        )}
+
+        {/* 2d. KHUNG VIỀN FILM / POLAROID & WATERMARK */}
+        {activeTool === 'frame' && (
+          <Suspense fallback={<div className="text-xs text-slate-400 py-4 text-center">Đang tải khung ảnh...</div>}>
+            <FramePanel />
           </Suspense>
         )}
 

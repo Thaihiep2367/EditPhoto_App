@@ -3,6 +3,7 @@ export type ToolId =
   | 'filters'
   | 'beauty'
   | 'prompt'
+  | 'frame'
   | 'crop'
   | 'brush'
   | 'shapes'
@@ -57,6 +58,22 @@ export interface BeautySettings {
   lipColor: string;     // màu son hex
 }
 
+export type FrameStyle = 'none' | 'white' | 'polaroid' | 'film';
+export type WatermarkPosition = 'br' | 'bl' | 'tr' | 'tl' | 'center';
+
+export interface FrameWatermarkSettings {
+  frameStyle: FrameStyle;
+  frameColor: string;
+  polaroidCaption: string;
+  dateStampEnabled: boolean;
+  dateStampText: string;
+  watermarkText: string;
+  watermarkPosition: WatermarkPosition;
+  watermarkOpacity: number; // 10 .. 100
+  watermarkSize: number;    // 14 .. 72
+  watermarkColor: string;
+}
+
 export interface Adjustments {
   brightness: number;   // -100 .. 100
   contrast: number;     // -100 .. 100
@@ -84,6 +101,7 @@ export interface Adjustments {
   hsl: HslSettings;
   curves: ToneCurves;
   beauty: BeautySettings;
+  frameWatermark?: FrameWatermarkSettings;
   lutUrl?: string;      // URL hoặc DataURL của 3D LUT PNG strip
   lutSize?: number;     // 17 hoặc 33
   lutIntensity?: number; // 0 .. 100
@@ -223,6 +241,8 @@ export interface HistorySnapshot {
   transform: TransformState;
   layers: Layer[];
   activePresetId: string;
+  label?: string;
+  timestamp?: number;
 }
 
 export type ExportFormat = 'image/png' | 'image/jpeg' | 'image/webp';

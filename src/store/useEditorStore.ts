@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   createDefaultAdjustments,
   createDefaultBeauty,
+  createDefaultFrameWatermark,
   createDefaultHsl,
   DEFAULT_TRANSFORM,
   FILTER_PRESETS,
@@ -19,6 +20,7 @@ import {
   CurveChannel,
   CurvePoint,
   FilterPreset,
+  FrameWatermarkSettings,
   HistorySnapshot,
   HslChannel,
   HslColorKey,
@@ -81,6 +83,7 @@ function cloneAdjustments(a: Adjustments): Adjustments {
     ...a,
     hsl,
     beauty: { ...createDefaultBeauty(), ...(a.beauty ?? {}) },
+    frameWatermark: { ...createDefaultFrameWatermark(), ...(a.frameWatermark ?? {}) },
     curves: {
       rgb: (a.curves?.rgb ?? baseCurves.rgb).map((p) => ({ ...p })),
       r: (a.curves?.r ?? baseCurves.r).map((p) => ({ ...p })),
@@ -135,7 +138,8 @@ function cloneSnapshot(
   adjustments: Adjustments,
   transform: TransformState,
   layers: Layer[],
-  activePresetId: string
+  activePresetId: string,
+  label?: string
 ): HistorySnapshot {
   return {
     adjustments: cloneAdjustments(adjustments),
@@ -145,6 +149,8 @@ function cloneSnapshot(
     },
     layers: layers.map(cloneLayer),
     activePresetId,
+    label,
+    timestamp: Date.now(),
   };
 }
 
@@ -217,6 +223,8 @@ interface EditorStore {
   resetHsl: () => void;
   setBeauty: (patch: Partial<BeautySettings>, pushHistory?: boolean) => void;
   resetBeauty: () => void;
+  setFrameWatermark: (patch: Partial<FrameWatermarkSettings>, pushHistory?: boolean) => void;
+  resetFrameWatermark: () => void;
   setCurvePoints: (channel: CurveChannel, points: CurvePoint[]) => void;
   resetCurve: (channel?: CurveChannel) => void;
   commitHistory: () => void;
@@ -276,6 +284,7 @@ interface EditorStore {
   // Lịch sử & Đặt lại
   undo: () => void;
   redo: () => void;
+  jumpToPast: (index: number) => void;
   resetAll: () => void;
 }
 
@@ -481,6 +490,30 @@ export const useEditorStore = create<EditorStore>((set, get) => {
         adjustments: {
           ...s.adjustments,
           beauty: createDefaultBeauty(),
+        },
+      })),
+
+    setFrameWatermark: (patch, shouldPushHistory = false) =>
+      set((s) => ({
+        past: shouldPushHistory ? pushHistory() : s.past,
+        future: shouldPushHistory ? [] : s.future,
+        adjustments: {
+          ...s.adjustments,
+          frameWatermark: {
+            ...createDefaultFrameWatermark(),
+            ...(s.adjustments.frameWatermark ?? {}),
+            ...patch,
+          },
+        },
+      })),
+
+    resetFrameWatermark: () =>
+      set((s) => ({
+        past: pushHistory(),
+        future: [],
+        adjustments: {
+          ...s.adjustments,
+          frameWatermark: createDefaultFrameWatermark(),
         },
       })),
 
@@ -1059,6 +1092,22 @@ export const useEditorStore = create<EditorStore>((set, get) => {
         activePresetId: next.activePresetId,
         past: [...s.past, current],
         future: s.future.slice(1),
+      });
+    },
+
+    jumpToPast: (index) => {
+      const s = get();
+      if (index < 0 || index >= s.past.length) return;
+      const target = s.past[index];
+      const current = cloneSnapshot(s.adjustments, s.transform, s.layers, s.activePresetId);
+      const skipped = s.past.slice(index + 1);
+      set({
+        adjustments: target.adjustments,
+        transform: target.transform,
+        layers: target.layers,
+        activePresetId: target.activePresetId,
+        past: s.past.slice(0, index),
+        future: [...skipped, current, ...s.future].slice(0, MAX_HISTORY),
       });
     },
 

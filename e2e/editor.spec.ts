@@ -17,7 +17,9 @@ test.describe('Lumina Studio E2E', () => {
     const box = await canvas.boundingBox();
     expect(box && box.width > 100 && box.height > 100).toBeTruthy();
 
-    // 2. Tab Chỉnh màu: chuyển sang HSL 8 màu và Đường cong
+    // 2. Tab Chỉnh màu: kiểm tra Histogram, Auto Cân bằng, HSL 8 màu và Đường cong
+    await expect(page.getByText('Biểu đồ sáng (Histogram RGB)')).toBeVisible();
+    await page.getByRole('button', { name: /Auto Cân bằng/i }).click();
     await page.getByRole('button', { name: 'HSL 8 màu' }).click();
     await expect(page.getByText('Chọn dải màu cần chỉnh')).toBeVisible();
     await page.getByRole('button', { name: 'Đường cong' }).click();
@@ -44,6 +46,11 @@ test.describe('Lumina Studio E2E', () => {
     await expect(
       page.getByText(/Chỉnh nhanh theo từ khóa \(không cần API Key\)/i)
     ).toBeVisible();
+
+    // 5b. Tab Khung & Watermark: chọn khung Polaroid
+    await page.locator('button:visible', { hasText: 'Khung' }).first().click();
+    await expect(page.getByText('Khung ảnh & Watermark')).toBeVisible();
+    await page.getByRole('button', { name: /Polaroid/i }).click();
 
     // 6. Bật thanh kéo So sánh Trước / Sau
     await page.getByTitle(/so sánh/i).click();

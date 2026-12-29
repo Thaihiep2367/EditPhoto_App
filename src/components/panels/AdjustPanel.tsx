@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { ClipboardCheck, Copy } from 'lucide-react';
+import { ClipboardCheck, Copy, Wand2 } from 'lucide-react';
 import { HSL_COLOR_LIST } from '../../constants/presets';
 import { useEditorStore } from '../../store/useEditorStore';
 import { CurveChannel, HslColorKey } from '../../types/editor';
+import { analyzeImagePixels, computeAutoToneFromRgba } from '../../utils/autoTone';
+import { HistogramWidget } from './HistogramWidget';
 import { SliderRow } from './SliderRow';
 import { ToneCurveEditor } from './ToneCurveEditor';
 
@@ -13,11 +15,15 @@ export const AdjustPanel: React.FC = () => {
   const [selectedColor, setSelectedColor] = useState<HslColorKey>('orange');
   const [curveChannel, setCurveChannel] = useState<CurveChannel>('rgb');
   const [copiedFlash, setCopiedFlash] = useState(false);
+  const [autoNotice, setAutoNotice] = useState<string | null>(null);
 
   const {
+    imageSrc,
+    layers,
     adjustments,
     copiedAdjustments,
     setAdjustment,
+    applyAdjustmentsBatch,
     setHslChannel,
     resetHsl,
     setCurvePoints,
@@ -27,6 +33,19 @@ export const AdjustPanel: React.FC = () => {
     commitHistory,
     resetAdjustments,
   } = useEditorStore();
+
+  const baseLayer = layers.find((l) => l.type === 'image');
+  const currentSource = baseLayer?.customSrc ?? imageSrc;
+
+  const handleAutoTone = async () => {
+    if (!currentSource) return;
+    const rgba = await analyzeImagePixels(currentSource);
+    if (!rgba) return;
+    const res = computeAutoToneFromRgba(rgba);
+    applyAdjustmentsBatch({ ...adjustments, ...res.patch });
+    setAutoNotice(res.summary);
+    window.setTimeout(() => setAutoNotice(null), 4000);
+  };
 
   const handleCopy = () => {
     copyAdjustments();
@@ -53,6 +72,24 @@ export const AdjustPanel: React.FC = () => {
           Đặt lại
         </button>
       </div>
+
+      {/* Biểu đồ Histogram RGB realtime */}
+      <HistogramWidget imageSrc={currentSource} adjustments={adjustments} />
+
+      {/* Nút Auto Cân bằng thật 1 chạm */}
+      <button
+        onClick={handleAutoTone}
+        className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-500/20 transition cursor-pointer"
+      >
+        <Wand2 className="w-3.5 h-3.5" />
+        <span>Auto Cân bằng sáng & màu (1 chạm)</span>
+      </button>
+
+      {autoNotice && (
+        <div className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/30 text-[10.5px] text-indigo-200">
+          {autoNotice}
+        </div>
+      )}
 
       {/* Chép / Dán thông số màu giữa các ảnh */}
       <div className="grid grid-cols-2 gap-1.5">

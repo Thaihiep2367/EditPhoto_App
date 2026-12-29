@@ -153,7 +153,7 @@ export function App() {
     [loadFromUrl]
   );
 
-  // Phím tắt toàn cục: Ctrl+Z, Ctrl+Y, Ctrl+V dán ảnh từ clipboard
+  // Phím tắt toàn cục: Ctrl+Z, Ctrl+Y, \, [, ], +, -, 0, và Ctrl+V dán ảnh từ clipboard
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -163,6 +163,8 @@ export function App() {
         target?.tagName === 'SELECT';
       if (isTyping) return;
 
+      const s = useEditorStore.getState();
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) redo();
@@ -170,6 +172,31 @@ export function App() {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         redo();
+      } else if (e.key === '\\') {
+        e.preventDefault();
+        s.setIsComparing(!s.isComparing);
+      } else if (e.key === '[') {
+        if (s.activeTool === 'brush') {
+          s.updateBrushSettings({ size: Math.max(2, s.brushSettings.size - 6) });
+        } else if (s.activeTool === 'mask') {
+          s.updateMaskBrushSettings({ size: Math.max(8, s.maskBrushSettings.size - 8) });
+        } else if (s.activeTool === 'ai') {
+          s.setInpaintBrushSize(Math.max(8, s.inpaintBrushSize - 8));
+        }
+      } else if (e.key === ']') {
+        if (s.activeTool === 'brush') {
+          s.updateBrushSettings({ size: Math.min(120, s.brushSettings.size + 6) });
+        } else if (s.activeTool === 'mask') {
+          s.updateMaskBrushSettings({ size: Math.min(220, s.maskBrushSettings.size + 8) });
+        } else if (s.activeTool === 'ai') {
+          s.setInpaintBrushSize(Math.min(160, s.inpaintBrushSize + 8));
+        }
+      } else if (e.key === '=' || e.key === '+') {
+        s.setZoom(Number((s.zoom + 0.15).toFixed(2)));
+      } else if (e.key === '-') {
+        s.setZoom(Number((s.zoom - 0.15).toFixed(2)));
+      } else if (e.key === '0') {
+        s.setZoom(1);
       }
     };
 

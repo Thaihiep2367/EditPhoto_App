@@ -5,6 +5,7 @@ import {
   Cpu,
   Eraser,
   FolderUp,
+  ImagePlus,
   Loader2,
   Scissors,
   Server,
@@ -13,6 +14,11 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { useEditorStore } from '../../store/useEditorStore';
+import {
+  BgReplaceMode,
+  composeCutoutWithBackground,
+  STUDIO_BG_PRESETS,
+} from '../../utils/bgComposer';
 import {
   isOnnxModelCached,
   OnnxModelId,
@@ -42,8 +48,11 @@ type InpaintEngine = 'fast' | 'lama-onnx';
 
 export const AiPanel: React.FC = () => {
   const onnxInputRef = useRef<HTMLInputElement>(null);
+  const bgImgInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [onnxUploadTarget, setOnnxUploadTarget] = useState<OnnxModelId>('lama');
+  const [cutoutData, setCutoutData] = useState<{ cutoutSrc: string; origSrc: string } | null>(null);
+  const [bokehBlur, setBokehBlur] = useState(14);
 
   const {
     imageSrc,
@@ -113,8 +122,11 @@ export const AiPanel: React.FC = () => {
     try {
       const resultUrl = await runBackgroundRemoval(currentWorkingSrc, setProgress);
       await preloadOverlayImage(resultUrl);
+      setCutoutData({ cutoutSrc: resultUrl, origSrc: currentWorkingSrc });
       applyAiResultToBaseImage(resultUrl);
-      setStatusMessage('Đã tách nền AI thành công! Xuất file PNG để giữ nền trong suốt.');
+      setStatusMessage(
+        'Đã tách nền AI thành công! Bạn có thể chọn Xóa phông DSLR hoặc Đổi phông nền ngay bên dưới.'
+      );
     } catch (err) {
       console.error(err);
       setErrorMessage(
@@ -124,6 +136,26 @@ export const AiPanel: React.FC = () => {
       setIsBusy(false);
       setProgress(null);
     }
+  };
+
+  const handleApplyBgMode = async (mode: BgReplaceMode) => {
+    if (!cutoutData) return;
+    const composed = await composeCutoutWithBackground(cutoutData.cutoutSrc, mode);
+    await preloadOverlayImage(composed);
+    applyAiResultToBaseImage(composed);
+  };
+
+  const handlePickBgImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !cutoutData) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        handleApplyBgMode({ type: 'image', bgSrc: reader.result });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleCancelBusy = () => {
@@ -250,6 +282,13 @@ export const AiPanel: React.FC = () => {
         type="file"
         accept=".onnx"
         onChange={handleUploadOnnxFile}
+        className="hidden"
+      />
+      <input
+        ref={bgImgInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handlePickBgImage}
         className="hidden"
       />
 
@@ -426,6 +465,93 @@ export const AiPanel: React.FC = () => {
             )}
             <span>{isBusy ? 'Đang tách nền...' : 'Tách nền 1 chạm'}</span>
           </button>
+
+          {/* Hậu kỳ sau tách nền: Xóa phông DSLR, Đổi nền Studio hoặc Ghép ảnh nền */}
+          {cutoutData && !isBusy && (
+            <div className="pt-3 border-t border-white/10 space-y-3">
+              <div className="text-[11px] font-semibold text-indigo-200">
+                Xóa phông DSLR & Đổi phông nền
+              </div>
+
+              {/* Xóa phông mờ DSLR */}
+              <div className="p-2.5 rounded-xl bg-[#14161e] border border-white/8 space-y-2">
+                <SliderRow
+                  label="Xóa phông nền mờ (DSLR Bokeh)"
+                  value={bokehBlur}
+                  min={4}
+                  max={45}
+                  defaultValue={14}
+                  unit="px"
+                  onChange={(v) => {
+                    setBokehBlur(v);
+                    handleApplyBgMode({
+                      type: 'blur',
+                      origSrc: cutoutData.origSrc,
+                      blurPx: v,
+                    });
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleApplyBgMode({
+                      type: 'blur',
+                      origSrc: cutoutData.origSrc,
+                      blurPx: bokehBlur,
+                    })
+                  }
+                  className="w-full py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-[11px] font-medium text-indigo-200 cursor-pointer"
+                >
+                  Áp dụng Xóa phông mờ
+                </button>
+              </div>
+
+              {/* Nền Studio màu trơn & Gradient */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] text-slate-400">Nền Studio / Ảnh thẻ:</span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleApplyBgMode({ type: 'transparent' })}
+                    className="py-1.5 rounded-lg border border-white/15 checkerboard-bg text-[10px] font-semibold text-white cursor-pointer"
+                  >
+                    Trong suốt
+                  </button>
+                  {STUDIO_BG_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() =>
+                        handleApplyBgMode(
+                          p.type === 'solid'
+                            ? { type: 'solid', color: p.color }
+                            : { type: 'gradient', from: p.from, to: p.to }
+                        )
+                      }
+                      style={{
+                        background:
+                          p.type === 'solid'
+                            ? p.color
+                            : `linear-gradient(135deg, ${p.from}, ${p.to})`,
+                      }}
+                      className="py-1.5 rounded-lg border border-white/20 text-[10px] font-semibold text-white drop-shadow cursor-pointer"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => bgImgInputRef.current?.click()}
+                className="w-full py-2 rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Chọn ảnh nền mới từ máy</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

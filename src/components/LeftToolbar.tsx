@@ -3,6 +3,7 @@ import {
   Bot,
   Crop,
   Eclipse,
+  Frame,
   Layers,
   Paintbrush,
   Shapes,
@@ -48,6 +49,12 @@ const TOOLS: ToolItem[] = [
     hint: 'Chỉnh ảnh tự động bằng câu lệnh tiếng Việt qua Gemini API Key',
     icon: Bot,
     badge: 'New',
+  },
+  {
+    id: 'frame',
+    label: 'Khung',
+    hint: 'Khung Polaroid, Phim 35mm, dấu ngày 90s và Watermark hàng loạt',
+    icon: Frame,
   },
   {
     id: 'crop',

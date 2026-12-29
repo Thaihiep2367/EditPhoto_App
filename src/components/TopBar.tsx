@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Columns2,
   Download,
   FolderOpen,
+  History,
   Images,
   Redo2,
   RotateCcw,
@@ -17,6 +18,7 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({ onFileSelected }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const {
     imageSrc,
     imageName,
@@ -30,6 +32,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onFileSelected }) => {
     setShowBatchModal,
     undo,
     redo,
+    jumpToPast,
     resetAll,
   } = useEditorStore();
 
@@ -88,6 +91,66 @@ export const TopBar: React.FC<TopBarProps> = ({ onFileSelected }) => {
             <Redo2 className="w-4 h-4" />
             <span className="hidden md:inline">Làm lại</span>
           </button>
+
+          {/* Popover Lịch sử thao tác */}
+          <div className="relative">
+            <button
+              onClick={() => setShowHistory((v) => !v)}
+              disabled={past.length === 0}
+              title="Lịch sử chỉnh sửa (nhảy về bước bất kỳ)"
+              className={`flex items-center gap-1 p-2 md:px-2.5 md:py-1.5 rounded-lg text-xs font-medium transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                showHistory
+                  ? 'bg-indigo-500/20 text-indigo-200'
+                  : 'text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              <History className="w-4 h-4" />
+              <span className="hidden xl:inline">Lịch sử ({past.length})</span>
+            </button>
+
+            {showHistory && past.length > 0 && (
+              <div className="absolute left-0 top-11 z-50 w-56 rounded-xl bg-[#1a1d27] border border-white/12 shadow-2xl p-2 space-y-1 max-h-64 overflow-y-auto">
+                <div className="px-2 py-1 text-[10.5px] font-semibold text-slate-400 flex items-center justify-between">
+                  <span>Lịch sử ({past.length} bước)</span>
+                  <button
+                    onClick={() => setShowHistory(false)}
+                    className="text-slate-500 hover:text-white cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+                {[...past].reverse().map((snap, revIdx) => {
+                  const realIdx = past.length - 1 - revIdx;
+                  const timeStr = snap.timestamp
+                    ? new Date(snap.timestamp).toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })
+                    : '';
+                  return (
+                    <button
+                      key={`${realIdx}-${snap.timestamp ?? 0}`}
+                      onClick={() => {
+                        jumpToPast(realIdx);
+                        setShowHistory(false);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-indigo-500/20 text-[11px] text-slate-200 flex items-center justify-between gap-2 transition cursor-pointer"
+                    >
+                      <span className="truncate">
+                        {snap.label || `Bước ${realIdx + 1}`}
+                      </span>
+                      {timeStr && (
+                        <span className="text-[9.5px] text-slate-500 shrink-0">
+                          {timeStr}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           <div className="w-px h-4 md:h-5 bg-white/10 mx-0.5 md:mx-1" />
 

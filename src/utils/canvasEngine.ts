@@ -603,22 +603,126 @@ export function renderComposition(
   sctx.drawImage(sceneCanvas, -sceneW / 2, -sceneH / 2, sceneW, sceneH);
   sctx.restore();
 
-  // 3. Cắt (Crop) ra canvas đích
+  // 3. Cắt (Crop) & Áp Khung viền / Date Stamp / Watermark ra canvas đích
   const crop = ignoreCrop ? { x: 0, y: 0, width: 1, height: 1 } : transform.crop;
   const sx = Math.round(crop.x * stageW);
   const sy = Math.round(crop.y * stageH);
   const sw = Math.max(1, Math.round(crop.width * stageW));
   const sh = Math.max(1, Math.round(crop.height * stageH));
 
-  if (canvas.width !== sw || canvas.height !== sh) {
-    canvas.width = sw;
-    canvas.height = sh;
+  const fw = !showOriginal && !ignoreCrop ? adjustments.frameWatermark : undefined;
+  const style = fw?.frameStyle ?? 'none';
+
+  let padL = 0, padR = 0, padT = 0, padB = 0;
+  const minEdge = Math.min(sw, sh);
+  if (style === 'white') {
+    const p = Math.round(minEdge * 0.05);
+    padL = padR = padT = padB = p;
+  } else if (style === 'polaroid') {
+    const p = Math.round(minEdge * 0.055);
+    padL = padR = padT = p;
+    padB = Math.round(minEdge * 0.2);
+  } else if (style === 'film') {
+    padL = padR = Math.round(minEdge * 0.085);
+    padT = padB = Math.round(minEdge * 0.035);
+  }
+
+  const outW = sw + padL + padR;
+  const outH = sh + padT + padB;
+
+  if (canvas.width !== outW || canvas.height !== outH) {
+    canvas.width = outW;
+    canvas.height = outH;
   }
 
   const outCtx = canvas.getContext('2d');
   if (!outCtx) return;
-  outCtx.clearRect(0, 0, sw, sh);
-  outCtx.drawImage(stageCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  outCtx.clearRect(0, 0, outW, outH);
+
+  // Vẽ nền khung viền nếu có
+  if (style === 'white' || style === 'polaroid') {
+    outCtx.fillStyle = fw?.frameColor || '#ffffff';
+    outCtx.fillRect(0, 0, outW, outH);
+  } else if (style === 'film') {
+    outCtx.fillStyle = '#111114';
+    outCtx.fillRect(0, 0, outW, outH);
+    // Vẽ lỗ đục cuộn phim 35mm hai bên
+    const holeW = Math.max(6, Math.round(padL * 0.44));
+    const holeH = Math.max(8, Math.round(holeW * 1.45));
+    const gap = Math.round(holeH * 1.55);
+    const holeXLeft = Math.round((padL - holeW) / 2);
+    const holeXRight = outW - padR + Math.round((padR - holeW) / 2);
+    outCtx.fillStyle = '#e5e7eb';
+    for (let hy = Math.round(gap * 0.4); hy < outH - holeH; hy += gap) {
+      outCtx.beginPath();
+      outCtx.roundRect(holeXLeft, hy, holeW, holeH, Math.max(2, holeW * 0.2));
+      outCtx.roundRect(holeXRight, hy, holeW, holeH, Math.max(2, holeW * 0.2));
+      outCtx.fill();
+    }
+  }
+
+  // Vẽ ảnh chính vào trong khung
+  outCtx.drawImage(stageCanvas, sx, sy, sw, sh, padL, padT, sw, sh);
+
+  // Chú thích Polaroid
+  if (style === 'polaroid' && fw?.polaroidCaption?.trim()) {
+    const capSize = Math.max(14, Math.round(padB * 0.34));
+    outCtx.save();
+    outCtx.font = `italic 500 ${capSize}px Georgia, Cambria, serif`;
+    outCtx.fillStyle = '#334155';
+    outCtx.textAlign = 'center';
+    outCtx.textBaseline = 'middle';
+    outCtx.fillText(fw.polaroidCaption.trim(), outW / 2, padT + sh + padB / 2);
+    outCtx.restore();
+  }
+
+  // Dấu ngày tháng máy ảnh film (Date Stamp 90s)
+  if (fw?.dateStampEnabled && fw.dateStampText.trim()) {
+    const dsSize = Math.max(14, Math.round(minEdge * 0.042));
+    outCtx.save();
+    outCtx.font = `700 ${dsSize}px Consolas, "Courier New", monospace`;
+    outCtx.fillStyle = '#ff6b1a';
+    outCtx.shadowColor = 'rgba(255, 60, 0, 0.85)';
+    outCtx.shadowBlur = Math.max(4, dsSize * 0.35);
+    outCtx.textAlign = 'right';
+    outCtx.textBaseline = 'bottom';
+    outCtx.fillText(
+      fw.dateStampText.trim(),
+      padL + sw - Math.round(minEdge * 0.04),
+      padT + sh - Math.round(minEdge * 0.035)
+    );
+    outCtx.restore();
+  }
+
+  // Đóng dấu Watermark / Chữ ký
+  if (fw?.watermarkText?.trim()) {
+    const wmSize = Math.max(12, Math.round((fw.watermarkSize / 1000) * Math.max(sw, sh)));
+    const margin = Math.round(minEdge * 0.035);
+    outCtx.save();
+    outCtx.globalAlpha = Math.max(0.08, Math.min(1, fw.watermarkOpacity / 100));
+    outCtx.font = `600 ${wmSize}px Inter, system-ui, sans-serif`;
+    outCtx.fillStyle = fw.watermarkColor || '#ffffff';
+    outCtx.shadowColor = 'rgba(0,0,0,0.45)';
+    outCtx.shadowBlur = Math.max(2, wmSize * 0.15);
+
+    const text = fw.watermarkText.trim();
+    if (fw.watermarkPosition === 'center') {
+      outCtx.translate(padL + sw / 2, padT + sh / 2);
+      outCtx.rotate((-24 * Math.PI) / 180);
+      outCtx.textAlign = 'center';
+      outCtx.textBaseline = 'middle';
+      outCtx.fillText(text, 0, 0);
+    } else {
+      const isLeft = fw.watermarkPosition === 'tl' || fw.watermarkPosition === 'bl';
+      const isTop = fw.watermarkPosition === 'tl' || fw.watermarkPosition === 'tr';
+      outCtx.textAlign = isLeft ? 'left' : 'right';
+      outCtx.textBaseline = isTop ? 'top' : 'bottom';
+      const wx = isLeft ? padL + margin : padL + sw - margin;
+      const wy = isTop ? padT + margin : padT + sh - margin;
+      outCtx.fillText(text, wx, wy);
+    }
+    outCtx.restore();
+  }
 }
 
 export async function exportComposition(

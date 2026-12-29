@@ -3,12 +3,32 @@ import {
   BeautySettings,
   BlendMode,
   FilterPreset,
+  FrameWatermarkSettings,
   HslColorKey,
   HslSettings,
   PresetCategory,
   TransformState,
 } from '../types/editor';
 import { createDefaultCurves } from '../utils/curveLut';
+
+export function createDefaultFrameWatermark(): FrameWatermarkSettings {
+  const now = new Date();
+  const yy = String(now.getFullYear()).slice(-2);
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return {
+    frameStyle: 'none',
+    frameColor: '#ffffff',
+    polaroidCaption: '',
+    dateStampEnabled: false,
+    dateStampText: `'${yy} ${mm} ${dd}`,
+    watermarkText: '',
+    watermarkPosition: 'br',
+    watermarkOpacity: 65,
+    watermarkSize: 28,
+    watermarkColor: '#ffffff',
+  };
+}
 
 export function createDefaultBeauty(): BeautySettings {
   return {
@@ -131,6 +151,7 @@ export const DEFAULT_ADJUSTMENTS: Adjustments = {
   hsl: createDefaultHsl(),
   curves: createDefaultCurves(),
   beauty: createDefaultBeauty(),
+  frameWatermark: createDefaultFrameWatermark(),
 };
 
 export function createDefaultAdjustments(): Adjustments {
@@ -139,6 +160,7 @@ export function createDefaultAdjustments(): Adjustments {
     hsl: createDefaultHsl(),
     curves: createDefaultCurves(),
     beauty: createDefaultBeauty(),
+    frameWatermark: createDefaultFrameWatermark(),
   };
 }
 
