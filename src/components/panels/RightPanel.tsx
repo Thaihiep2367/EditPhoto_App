@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { lazy, Suspense, useRef } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -42,11 +42,18 @@ import {
 import { useEditorStore } from '../../store/useEditorStore';
 import { BlendMode, ShapeKind } from '../../types/editor';
 import { AdjustPanel } from './AdjustPanel';
-import { AiPanel } from './AiPanel';
-import { AiPromptPanel } from './AiPromptPanel';
-import { BeautyPanel } from './BeautyPanel';
-import { FiltersPanel } from './FiltersPanel';
 import { SliderRow } from './SliderRow';
+
+const AiPanel = lazy(() => import('./AiPanel').then((m) => ({ default: m.AiPanel })));
+const AiPromptPanel = lazy(() =>
+  import('./AiPromptPanel').then((m) => ({ default: m.AiPromptPanel }))
+);
+const BeautyPanel = lazy(() =>
+  import('./BeautyPanel').then((m) => ({ default: m.BeautyPanel }))
+);
+const FiltersPanel = lazy(() =>
+  import('./FiltersPanel').then((m) => ({ default: m.FiltersPanel }))
+);
 
 interface RightPanelProps {
   mobileOpen?: boolean;
@@ -186,13 +193,25 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         {activeTool === 'adjust' && <AdjustPanel />}
 
         {/* 2. BỘ LỌC MÀU LIGHTROOM & LUT 3D */}
-        {activeTool === 'filters' && <FiltersPanel />}
+        {activeTool === 'filters' && (
+          <Suspense fallback={<div className="text-xs text-slate-400 py-4 text-center">Đang tải bộ lọc...</div>}>
+            <FiltersPanel />
+          </Suspense>
+        )}
 
         {/* 2b. LÀM ĐẸP CHÂN DUNG (AUTO + TINH CHỈNH) */}
-        {activeTool === 'beauty' && <BeautyPanel />}
+        {activeTool === 'beauty' && (
+          <Suspense fallback={<div className="text-xs text-slate-400 py-4 text-center">Đang tải công cụ làm đẹp...</div>}>
+            <BeautyPanel />
+          </Suspense>
+        )}
 
         {/* 2c. AI CHỈNH ẢNH BẰNG CÂU LỆNH QUA API KEY */}
-        {activeTool === 'prompt' && <AiPromptPanel />}
+        {activeTool === 'prompt' && (
+          <Suspense fallback={<div className="text-xs text-slate-400 py-4 text-center">Đang tải AI Lệnh...</div>}>
+            <AiPromptPanel />
+          </Suspense>
+        )}
 
         {/* 3. CẮT & XOAY */}
         {activeTool === 'crop' && (
@@ -1191,7 +1210,11 @@ export const RightPanel: React.FC<RightPanelProps> = ({
         )}
 
         {/* 9. CÔNG CỤ AI (GIAI ĐOẠN 3) */}
-        {activeTool === 'ai' && <AiPanel />}
+        {activeTool === 'ai' && (
+          <Suspense fallback={<div className="text-xs text-slate-400 py-4 text-center">Đang tải công cụ AI...</div>}>
+            <AiPanel />
+          </Suspense>
+        )}
       </div>
     </aside>
   );

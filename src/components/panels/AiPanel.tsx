@@ -42,6 +42,7 @@ type InpaintEngine = 'fast' | 'lama-onnx';
 
 export const AiPanel: React.FC = () => {
   const onnxInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [onnxUploadTarget, setOnnxUploadTarget] = useState<OnnxModelId>('lama');
 
   const {
@@ -125,8 +126,15 @@ export const AiPanel: React.FC = () => {
     }
   };
 
+  const handleCancelBusy = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  };
+
   const handleInpaint = async () => {
     if (!currentWorkingSrc || inpaintStrokes.length === 0 || isBusy) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setIsBusy(true);
     setErrorMessage(null);
     setStatusMessage(null);
@@ -144,7 +152,8 @@ export const AiPanel: React.FC = () => {
         resultUrl = await runLamaInpaintingOnnx(
           currentWorkingSrc,
           inpaintStrokes,
-          setProgress
+          setProgress,
+          controller.signal
         );
         setLamaCached(true);
       } else {
@@ -164,13 +173,18 @@ export const AiPanel: React.FC = () => {
             : 'Đã xóa chi tiết nhỏ thành công!'
       );
     } catch (err) {
-      console.error(err);
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Có lỗi khi xóa vật thể. Bạn có thể thử chế độ Nhanh hoặc kiểm tra máy chủ AI.'
-      );
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setStatusMessage('Đã hủy tác vụ AI.');
+      } else {
+        console.error(err);
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Có lỗi khi xóa vật thể. Bạn có thể thử chế độ Nhanh hoặc kiểm tra máy chủ AI.'
+        );
+      }
     } finally {
+      abortRef.current = null;
       setIsBusy(false);
       setProgress(null);
     }
@@ -178,13 +192,15 @@ export const AiPanel: React.FC = () => {
 
   const handleEnhance = async (mode: 'sharpen' | 'upscale2x' | 'onnx-2x' | 'server-2x' | 'server-4x') => {
     if (!currentWorkingSrc || isBusy) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setIsBusy(true);
     setErrorMessage(null);
     setStatusMessage(null);
     try {
       let res: { dataUrl: string; width: number; height: number };
       if (mode === 'onnx-2x') {
-        res = await runSuperResOnnx(currentWorkingSrc, 2, setProgress);
+        res = await runSuperResOnnx(currentWorkingSrc, 2, setProgress, controller.signal);
         setUpscaleCached(true);
       } else if (mode === 'server-2x' || mode === 'server-4x') {
         saveAiServerUrl(serverUrl);
@@ -210,13 +226,18 @@ export const AiPanel: React.FC = () => {
           : `Đã tăng độ phân giải lên ${res.width} × ${res.height} px!`
       );
     } catch (err) {
-      console.error(err);
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Có lỗi khi xử lý làm nét/phóng to ảnh. Vui lòng thử lại.'
-      );
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setStatusMessage('Đã hủy tác vụ AI.');
+      } else {
+        console.error(err);
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Có lỗi khi xử lý làm nét/phóng to ảnh. Vui lòng thử lại.'
+        );
+      }
     } finally {
+      abortRef.current = null;
       setIsBusy(false);
       setProgress(null);
     }
@@ -340,12 +361,23 @@ export const AiPanel: React.FC = () => {
         })}
       </div>
 
-      {/* Thanh tiến trình */}
+      {/* Thanh tiến trình + nút Hủy */}
       {isBusy && progress && (
         <div className="p-3 rounded-xl bg-indigo-500/12 border border-indigo-400/30 space-y-2">
-          <div className="flex items-center gap-2 text-xs text-indigo-200 font-medium">
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-            <span className="leading-snug">{progress.message}</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-indigo-200 font-medium min-w-0">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span className="leading-snug truncate">{progress.message}</span>
+            </div>
+            {abortRef.current && (
+              <button
+                type="button"
+                onClick={handleCancelBusy}
+                className="shrink-0 px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-[10.5px] font-medium text-rose-200 cursor-pointer"
+              >
+                Hủy
+              </button>
+            )}
           </div>
           <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div
@@ -513,7 +545,7 @@ export const AiPanel: React.FC = () => {
                 >
                   <ZoomIn className="w-4 h-4" />
                   <span>
-                    AI Real-ESRGAN 2x {upscaleCached ? '(Đã tải)' : '(~67 MB)'}
+                    AI Real-ESRGAN 2x {upscaleCached ? '(Đã tải)' : '(~4.6 MB)'}
                   </span>
                 </button>
 

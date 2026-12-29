@@ -21,6 +21,25 @@ export interface RenderState {
 // Cache ảnh chồng (overlay) để không load lại mỗi frame
 const overlayCache = new Map<string, HTMLImageElement>();
 
+// Canvas Pool tái sử dụng offscreen canvas để tránh tạo rác bộ nhớ GC khi kéo slider liên tục
+const canvasPool: Record<string, HTMLCanvasElement> = {};
+
+function getPooledCanvas(key: string, width: number, height: number): HTMLCanvasElement {
+  let c = canvasPool[key];
+  if (!c) {
+    c = document.createElement('canvas');
+    canvasPool[key] = c;
+  }
+  if (c.width !== width || c.height !== height) {
+    c.width = width;
+    c.height = height;
+  } else {
+    const ctx = c.getContext('2d');
+    ctx?.clearRect(0, 0, width, height);
+  }
+  return c;
+}
+
 export function preloadOverlayImage(src: string): Promise<HTMLImageElement> {
   const cached = overlayCache.get(src);
   if (cached && cached.complete && cached.naturalWidth > 0) {
@@ -266,9 +285,7 @@ function applyMaskToCanvas(
 ) {
   const w = layerCanvas.width;
   const h = layerCanvas.height;
-  const maskCanvas = document.createElement('canvas');
-  maskCanvas.width = w;
-  maskCanvas.height = h;
+  const maskCanvas = getPooledCanvas('mask', w, h);
   const mctx = maskCanvas.getContext('2d');
   if (!mctx) return;
 
@@ -376,9 +393,7 @@ export function renderComposition(
   const sceneW = Math.max(1, Math.round(rawW * scale));
   const sceneH = Math.max(1, Math.round(rawH * scale));
 
-  const sceneCanvas = document.createElement('canvas');
-  sceneCanvas.width = sceneW;
-  sceneCanvas.height = sceneH;
+  const sceneCanvas = getPooledCanvas('scene', sceneW, sceneH);
   const scCtx = sceneCanvas.getContext('2d');
   if (!scCtx) return;
 
@@ -392,10 +407,7 @@ export function renderComposition(
         layer.mask?.enabled && (layer.mask.inverted || layer.mask.strokes.length > 0)
       );
 
-      // Tối ưu: chỉ tạo offscreen canvas khi layer có mask, là lớp vẽ (cần eraser), hoặc là ảnh chính cần hiệu ứng
-      const layerCanvas = document.createElement('canvas');
-      layerCanvas.width = sceneW;
-      layerCanvas.height = sceneH;
+      const layerCanvas = getPooledCanvas('layer', sceneW, sceneH);
       const lctx = layerCanvas.getContext('2d');
       if (!lctx) continue;
 
@@ -570,9 +582,7 @@ export function renderComposition(
   const stageW = isRotated90 ? sceneH : sceneW;
   const stageH = isRotated90 ? sceneW : sceneH;
 
-  const stageCanvas = document.createElement('canvas');
-  stageCanvas.width = stageW;
-  stageCanvas.height = stageH;
+  const stageCanvas = getPooledCanvas('stage', stageW, stageH);
   const sctx = stageCanvas.getContext('2d');
   if (!sctx) return;
 

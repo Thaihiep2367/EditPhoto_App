@@ -5,13 +5,13 @@ const MODEL_CACHE_NAME = 'lumina-onnx-models-v1';
 export const ONNX_MODELS = {
   lama: {
     key: 'lama_fp32.onnx',
-    label: 'LaMa Inpainting (~200 MB)',
+    label: 'LaMa Inpainting (~198 MB)',
     url: 'https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx',
   },
   upscale: {
-    key: 'realesrgan_x2.onnx',
-    label: 'Real-ESRGAN Upscale (~67 MB)',
-    url: 'https://huggingface.co/qualcomm/Real-ESRGAN-x4plus/resolve/main/Real-ESRGAN-x4plus.onnx',
+    key: 'realesr-general-x4v3.onnx',
+    label: 'Real-ESRGAN v3 (~4.6 MB)',
+    url: 'https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/main/realesr-general-x4v3.onnx',
   },
 } as const;
 
@@ -65,7 +65,8 @@ export async function clearOnnxModelCache(modelId: OnnxModelId): Promise<void> {
 
 async function fetchOrLoadModelBytes(
   modelId: OnnxModelId,
-  onProgress?: (p: AiProgress) => void
+  onProgress?: (p: AiProgress) => void,
+  signal?: AbortSignal
 ): Promise<Uint8Array> {
   const meta = ONNX_MODELS[modelId];
 
@@ -83,7 +84,7 @@ async function fetchOrLoadModelBytes(
   }
 
   onProgress?.({ percent: 5, message: `Đang tải ${meta.label} (chỉ tải 1 lần đầu)...` });
-  const response = await fetch(meta.url);
+  const response = await fetch(meta.url, { signal });
   if (!response.ok) {
     throw new Error(`Không tải được model (${response.status}). Bạn có thể nạp file .onnx thủ công hoặc dùng Máy chủ AI.`);
   }
@@ -142,7 +143,8 @@ async function fetchOrLoadModelBytes(
 
 async function getOnnxSession(
   modelId: OnnxModelId,
-  onProgress?: (p: AiProgress) => void
+  onProgress?: (p: AiProgress) => void,
+  signal?: AbortSignal
 ) {
   const ort = await import('onnxruntime-web');
   // Nạp file WASM từ CDN jsDelivr để tránh vượt giới hạn 25 MiB/file của Cloudflare Pages
@@ -153,7 +155,7 @@ async function getOnnxSession(
     return { ort, session: existing as Awaited<ReturnType<typeof ort.InferenceSession.create>> };
   }
 
-  const bytes = await fetchOrLoadModelBytes(modelId, onProgress);
+  const bytes = await fetchOrLoadModelBytes(modelId, onProgress, signal);
   onProgress?.({ percent: 65, message: 'Đang khởi tạo mô hình AI trên trình duyệt...' });
 
   const hasWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
@@ -221,9 +223,10 @@ export function computeInpaintCropBox(
 export async function runLamaInpaintingOnnx(
   imageSrc: string,
   strokes: InpaintStroke[],
-  onProgress?: (p: AiProgress) => void
+  onProgress?: (p: AiProgress) => void,
+  signal?: AbortSignal
 ): Promise<string> {
-  const { ort, session } = await getOnnxSession('lama', onProgress);
+  const { ort, session } = await getOnnxSession('lama', onProgress, signal);
 
   onProgress?.({ percent: 72, message: 'Đang chuẩn bị dữ liệu ảnh & vùng xóa...' });
   const img = await loadHtmlImage(imageSrc);
@@ -360,9 +363,10 @@ export async function runLamaInpaintingOnnx(
 export async function runSuperResOnnx(
   imageSrc: string,
   targetScale: 2 | 4 = 2,
-  onProgress?: (p: AiProgress) => void
+  onProgress?: (p: AiProgress) => void,
+  signal?: AbortSignal
 ): Promise<{ dataUrl: string; width: number; height: number }> {
-  const { ort, session } = await getOnnxSession('upscale', onProgress);
+  const { ort, session } = await getOnnxSession('upscale', onProgress, signal);
 
   const img = await loadHtmlImage(imageSrc);
   const w = img.naturalWidth;
@@ -395,6 +399,9 @@ export async function runSuperResOnnx(
 
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
+      if (signal?.aborted) {
+        throw new DOMException('Đã hủy xử lý AI.', 'AbortError');
+      }
       const tx = col * TILE;
       const ty = row * TILE;
       const tw = Math.min(TILE, workW - tx);

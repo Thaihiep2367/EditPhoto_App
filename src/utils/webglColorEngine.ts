@@ -415,6 +415,12 @@ interface WebGLRendererState {
   lut3dTexture: WebGLTexture;
   faceMaskTexture: WebGLTexture;
   uniforms: Record<string, WebGLUniformLocation | null>;
+  lastImage: HTMLImageElement | null;
+  lastImageW: number;
+  lastImageH: number;
+  lastLutImg: HTMLImageElement | null;
+  lastFaceMask: HTMLCanvasElement | null;
+  lastCurvesRef: Adjustments['curves'] | null;
 }
 
 let cachedRenderer: WebGLRendererState | null = null;
@@ -592,6 +598,12 @@ function getWebGLRenderer(): WebGLRendererState | null {
       lut3dTexture,
       faceMaskTexture,
       uniforms,
+      lastImage: null,
+      lastImageW: 0,
+      lastImageH: 0,
+      lastLutImg: null,
+      lastFaceMask: null,
+      lastCurvesRef: null,
     };
     return cachedRenderer;
   } catch (err) {
@@ -635,30 +647,42 @@ export function renderImageWithWebGL(
   gl.viewport(0, 0, width, height);
   gl.useProgram(program);
 
-  // Nạp ảnh nguồn lên texture unit 0
+  // Nạp ảnh nguồn lên texture unit 0 CHỈ KHI ảnh thay đổi (tránh upload lại mỗi frame kéo slider!)
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, imageTexture);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  if (
+    r.lastImage !== source ||
+    r.lastImageW !== source.naturalWidth ||
+    r.lastImageH !== source.naturalHeight
+  ) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    r.lastImage = source;
+    r.lastImageW = source.naturalWidth;
+    r.lastImageH = source.naturalHeight;
+  }
   gl.uniform1i(uniforms.u_image, 0);
 
-  // Nạp bảng LUT Tone Curve 256x1 lên texture unit 1
-  const lutData = buildCombinedCurveLutTextureData(adj.curves);
+  // Nạp bảng LUT Tone Curve 256x1 lên texture unit 1 CHỈ KHI đường cong thay đổi
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, lutTexture);
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    0,
-    gl.RGBA,
-    256,
-    1,
-    0,
-    gl.RGBA,
-    gl.UNSIGNED_BYTE,
-    lutData
-  );
+  if (r.lastCurvesRef !== adj.curves) {
+    const lutData = buildCombinedCurveLutTextureData(adj.curves);
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      256,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      lutData
+    );
+    r.lastCurvesRef = adj.curves;
+  }
   gl.uniform1i(uniforms.u_curveLut, 1);
 
-  // Nạp 3D LUT texture lên texture unit 2 nếu người dùng đang chọn LUT
+  // Nạp 3D LUT texture lên texture unit 2 CHỈ KHI đổi LUT
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D, lut3dTexture);
   let hasLut = 0;
@@ -666,7 +690,10 @@ export function renderImageWithWebGL(
   if (adj.lutUrl && (adj.lutIntensity ?? 100) > 0) {
     const lutImg = getCachedLutImage(adj.lutUrl);
     if (lutImg) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lutImg);
+      if (r.lastLutImg !== lutImg) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, lutImg);
+        r.lastLutImg = lutImg;
+      }
       hasLut = 1;
       lutSize = lutImg.naturalHeight || lutSize;
     } else {
@@ -680,11 +707,14 @@ export function renderImageWithWebGL(
   gl.uniform1f(uniforms.u_lutSize, lutSize);
   gl.uniform1f(uniforms.u_lutIntensity, (adj.lutIntensity ?? 100) / 100);
 
-  // Nạp Face Mask 3 kênh (MediaPipe) lên texture unit 3 nếu có
+  // Nạp Face Mask 3 kênh (MediaPipe) lên texture unit 3 CHỈ KHI mask thay đổi
   gl.activeTexture(gl.TEXTURE3);
   gl.bindTexture(gl.TEXTURE_2D, faceMaskTexture);
   if (faceMaskCanvas) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, faceMaskCanvas);
+    if (r.lastFaceMask !== faceMaskCanvas) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, faceMaskCanvas);
+      r.lastFaceMask = faceMaskCanvas;
+    }
     gl.uniform1f(uniforms.u_hasFaceMask, 1);
   } else {
     gl.uniform1f(uniforms.u_hasFaceMask, 0);

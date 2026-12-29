@@ -1,11 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BatchExportModal } from './components/BatchExportModal';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
-import { ExportModal } from './components/ExportModal';
 import { LeftToolbar } from './components/LeftToolbar';
 import { TopBar } from './components/TopBar';
 import { WelcomeDropzone } from './components/WelcomeDropzone';
 import { RightPanel } from './components/panels/RightPanel';
+
+const ExportModal = lazy(() =>
+  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const BatchExportModal = lazy(() =>
+  import('./components/BatchExportModal').then((m) => ({ default: m.BatchExportModal }))
+);
 import { useEditorStore } from './store/useEditorStore';
 import { ToolId } from './types/editor';
 import { createSampleImageDataUrl } from './utils/sampleImages';
@@ -216,8 +221,10 @@ export function App() {
         </div>
       )}
 
-      <ExportModal sourceImage={sourceImage} />
-      <BatchExportModal />
+      <Suspense fallback={null}>
+        <ExportModal sourceImage={sourceImage} />
+        <BatchExportModal />
+      </Suspense>
     </div>
   );
 }
