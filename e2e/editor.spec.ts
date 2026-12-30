@@ -25,12 +25,12 @@ test.describe('Lumina Studio E2E', () => {
     await page.getByRole('button', { name: 'Đường cong' }).click();
     await expect(page.getByText('Đường cong sắc độ (Tone Curve)')).toBeVisible();
 
-    // 3. Tab Bộ lọc: kiểm tra LUT 3D và chuyển qua tab Lightroom
+    // 3. Tab Bộ lọc: kiểm tra nhóm Hợp da Việt mặc định và chuyển qua tab LUT 3D
     await page.locator('button:visible', { hasText: 'Bộ lọc' }).first().click();
+    await expect(page.getByText('Trắng Hồng Tự Nhiên')).toBeVisible();
+    await page.getByText('Trắng Hồng Tự Nhiên').click();
+    await page.getByRole('button', { name: /LUT 3D/i }).click();
     await expect(page.getByText('Kho LUT 3D (.cube)')).toBeVisible();
-    await page.getByRole('button', { name: /Lightroom/i }).click();
-    await expect(page.getByText('Kodak Portra 400')).toBeVisible();
-    await page.getByText('Kodak Portra 400').click();
 
     // 4. Tab Làm đẹp: bấm Auto 1 chạm
     await page.locator('button:visible', { hasText: 'Làm đẹp' }).first().click();

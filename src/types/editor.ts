@@ -220,6 +220,7 @@ export interface MaskBrushSettings {
 }
 
 export type PresetCategory =
+  | 'vietnam'
   | 'film'
   | 'cinema'
   | 'lifestyle'

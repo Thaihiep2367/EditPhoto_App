@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { BookmarkPlus, Download, Film, Sparkles, Trash2, Upload, XCircle } from 'lucide-react';
+import { BookmarkPlus, Download, Film, Smile, Sparkles, Trash2, Upload, XCircle } from 'lucide-react';
 import { BUILTIN_LUTS, LUT_CATEGORIES, LutCategory, LutPreset } from '../../constants/luts';
 import { createDefaultAdjustments, FILTER_PRESETS, PRESET_CATEGORIES } from '../../constants/presets';
 import { useEditorStore } from '../../store/useEditorStore';
@@ -13,9 +13,10 @@ export const FiltersPanel: React.FC = () => {
   const xmpInputRef = useRef<HTMLInputElement>(null);
   const cubeInputRef = useRef<HTMLInputElement>(null);
 
-  const [mode, setMode] = useState<'luts' | 'presets'>('luts');
-  const [selectedCategory, setSelectedCategory] = useState<'all' | PresetCategory>('all');
+  const [mode, setMode] = useState<'presets' | 'luts'>('presets');
+  const [selectedCategory, setSelectedCategory] = useState<'all' | PresetCategory>('vietnam');
   const [selectedLutCategory, setSelectedLutCategory] = useState<'all' | LutCategory>('all');
+  const [skinProtectApplied, setSkinProtectApplied] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [savingPreset, setSavingPreset] = useState(false);
   const [newPresetName, setNewPresetName] = useState('');
@@ -38,6 +39,7 @@ export const FiltersPanel: React.FC = () => {
     setLutIntensity,
     addCustomLuts,
     removeCustomLut,
+    applyAdjustmentsBatch,
     commitHistory,
   } = useEditorStore();
 
@@ -144,10 +146,38 @@ export const FiltersPanel: React.FC = () => {
   const handleSelectLut = async (lut: LutPreset) => {
     if (activeLutId === lut.id) {
       applyLut3D(null);
+      setSkinProtectApplied(false);
       return;
     }
     await preloadLutImage(lut.url).catch(() => {});
-    applyLut3D(lut, adjustments.lutIntensity && adjustments.lutIntensity > 0 ? adjustments.lutIntensity : 100);
+    // Mặc định 75% để màu LUT phương Tây dịu và tự nhiên hơn với ảnh người Việt
+    applyLut3D(
+      lut,
+      adjustments.lutIntensity && adjustments.lutIntensity > 0 ? adjustments.lutIntensity : 75
+    );
+  };
+
+  const handleApplySkinProtect = () => {
+    const next = {
+      ...adjustments,
+      shadows: Math.max(adjustments.shadows, 16),
+      tint: Math.max(adjustments.tint, 6),
+      hsl: {
+        ...adjustments.hsl,
+        orange: {
+          ...adjustments.hsl.orange,
+          saturation: Math.min(adjustments.hsl.orange.saturation, -12),
+          luminance: Math.max(adjustments.hsl.orange.luminance, 20),
+        },
+        yellow: {
+          ...adjustments.hsl.yellow,
+          saturation: Math.min(adjustments.hsl.yellow.saturation, -14),
+        },
+      },
+    };
+    applyAdjustmentsBatch(next);
+    setSkinProtectApplied(true);
+    setNotice('Đã bật Giữ da sáng tự nhiên cho LUT 3D đang chọn!');
   };
 
   return (
@@ -169,22 +199,8 @@ export const FiltersPanel: React.FC = () => {
         className="hidden"
       />
 
-      {/* Chuyển đổi giữa LUT 3D (.cube) và Preset Lightroom (.xmp) */}
+      {/* Chuyển đổi giữa Bộ lọc Lightroom (Hợp da Việt) và LUT 3D (.cube) */}
       <div className="grid grid-cols-2 gap-1 bg-[#12141c] p-1 rounded-xl border border-white/8">
-        <button
-          onClick={() => {
-            setMode('luts');
-            setNotice(null);
-          }}
-          className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-            mode === 'luts'
-              ? 'bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400/50'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Film className="w-3.5 h-3.5" />
-          <span>LUT 3D ({allLuts.length})</span>
-        </button>
         <button
           onClick={() => {
             setMode('presets');
@@ -198,6 +214,20 @@ export const FiltersPanel: React.FC = () => {
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Lightroom ({allPresets.length})</span>
+        </button>
+        <button
+          onClick={() => {
+            setMode('luts');
+            setNotice(null);
+          }}
+          className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+            mode === 'luts'
+              ? 'bg-indigo-500/25 text-indigo-200 ring-1 ring-indigo-400/50'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Film className="w-3.5 h-3.5" />
+          <span>LUT 3D ({allLuts.length})</span>
         </button>
       </div>
 
@@ -231,16 +261,30 @@ export const FiltersPanel: React.FC = () => {
             <div className="p-3 rounded-xl bg-[#1e212b] border border-indigo-400/35 space-y-2.5">
               <SliderRow
                 label="Cường độ LUT 3D"
-                value={adjustments.lutIntensity ?? 100}
+                value={adjustments.lutIntensity ?? 75}
                 min={0}
                 max={100}
-                defaultValue={100}
+                defaultValue={75}
                 unit="%"
                 onCommit={commitHistory}
                 onChange={(v) => setLutIntensity(v)}
               />
               <button
-                onClick={() => applyLut3D(null)}
+                onClick={handleApplySkinProtect}
+                className={`w-full py-1.5 rounded-lg border text-[11px] font-medium flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  skinProtectApplied
+                    ? 'bg-pink-500/20 border-pink-400 text-pink-200'
+                    : 'bg-white/6 hover:bg-pink-500/15 border-white/10 text-slate-200'
+                }`}
+              >
+                <Smile className="w-3.5 h-3.5 text-pink-300" />
+                <span>Giữ da sáng tự nhiên (Hợp da Việt)</span>
+              </button>
+              <button
+                onClick={() => {
+                  applyLut3D(null);
+                  setSkinProtectApplied(false);
+                }}
                 className="w-full py-1.5 rounded-lg bg-white/6 hover:bg-rose-500/15 text-[11px] text-slate-300 hover:text-rose-300 flex items-center justify-center gap-1 transition cursor-pointer"
               >
                 <XCircle className="w-3.5 h-3.5" />
